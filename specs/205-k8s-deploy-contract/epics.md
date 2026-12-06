@@ -87,7 +87,7 @@ Org: S13.1. Traces: FR-64, NFR-14. Requirements: PT-FR-1 to PT-FR-5, PT-FR-19, P
 Acceptance (org, kept verbatim in meaning):
 
 - Given the image, when scanned and run, then it runs as non-root with a read-only root and Trivy shows no critical finding (T13.1.6).
-- Given a `.env` file in the image, when the image check runs, then it fails (T13.1.6 negative bats test).
+- Given a `.env` file in the image, when the image check runs, then it fails (T13.1.6 negative bats test); the one exception is a zero-byte `/srv/app/.env` with `IMAGE_CHECK_ALLOW_EMPTY_ENV=1` for the R-T3 fallback, and a non-empty `.env` fails even then.
 - Added: Given `/ping`, `/healthz` and `/api/health`, when the database or Kafka is down, then liveness stays 200 and readiness fails (Behat scenarios exist for DB, cache and the broker; the broker scenario, today mocking `SqsClient`, is rewritten against `BrokerHealthProbeInterface`).
 
 Verification: image tests, Trivy, `make behat` health scenarios, `make validate-configuration` (locked files untouched).

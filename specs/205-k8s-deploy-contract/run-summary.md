@@ -131,7 +131,7 @@ tasks, 22 FR, 11 NFR); the story order changed (S13.2 before S13.5).
 | 4816879723 | `architecture.md`  | FIXED   | ADR-T2 states the ordering contract: no per-aggregate order across retries, consumers tolerate reordering, `ordering: latest-wins` watermark on UUID v7 event ids; PT-FR-10 and T13.3.5 test it |
 | 4816879725 | `architecture.md`  | FIXED   | ADR-T3 requires the outbox for stateful or authoritative topics; direct send only for `best_effort_topics` (empty in the template), enforced by `kafka-config-check`                            |
 | 4816879727 | `architecture.md`  | FIXED   | ADR-T4 denies `/metrics` on `:8080` before `php_server`; gateway exclusion stated; T13.5.3 updated                                                                                              |
-| 4816879730 | `architecture.md`  | FIXED   | ADR-T6 and T13.1.6: exact zero-byte `.env` allowed only with `IMAGE_CHECK_ALLOW_EMPTY_ENV=1`; bats cases added                                                                                  |
+| 4816879730 | `architecture.md`  | FIXED   | ADR-T6 and T13.1.6: exact zero-byte `.env` allowed only with `IMAGE_CHECK_ALLOW_EMPTY_ENV=1`; bats cases added; follow-up reply: PT-FR-1 and the S13.1 acceptance now state the same exception  |
 | 4816879732 | `architecture.md`  | FIXED   | T13.2.6 and ADR-T9 update the `RUN_LOAD_TEST` launcher (Makefile line 151) to start `kafka kafka-init`; file map updated                                                                        |
 | 4816879735 | `architecture.md`  | FIXED   | R-T9 and readiness C1 fallback is a `path` repository on `packages/messenger-kafka` in a clone at the tag; T13.6.3 aligned                                                                      |
 | 4816879738 | `epics.md`         | FIXED   | S13.5 now depends on S13.2; order S13.1, S13.2, S13.5, S13.3, S13.4, S24.4, S13.6; graph, text and file map (`init-aws.sh` moved to S13.2) updated; counts unchanged                            |
@@ -157,9 +157,9 @@ the outbox matches ADR-T3.
 ```text
 0ffcce99a8c7ed081963483fb9fd18be29f3669bb46f932bcca9053bcf53f41e  research.md
 80889c4ab9b5e881eb8f6f0d5aeb2f3d1c8f7bceb67ab3cb5333f2d8a99874b5  product-brief.md
-0c58d773680b434b91c05f935c0004304f9d0ddbb5a72e11384113ba28bb006f  prd.md
+98bf3a51a0afa6eab1b4fd2f945f80c987c3eb898e7040d088a49fe53fe18f39  prd.md
 24df11751ab042e6f8dcef1ab6dba8cd4c36fb27889590f402ca73db107184a2  architecture.md
-00341cb69d6dc4e4a0fd236e43c42890d3fdc97fb9e6b0adbadca54efe96f1dc  epics.md
+87218a99ba9be54379fa5b6898d8820ddf25f6c74c7ae53982cec20fba1a676b  epics.md
 9748cd203cff50946dd6b14b118a48dd56a7af0c312d3527ebfac2f30a486fb1  implementation-readiness.md
 ```
 
