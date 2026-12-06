@@ -3,7 +3,7 @@ stepsCompleted: [init, stage-log, skill-triage, validation-log, warnings, next-s
 workflowType: 'run-summary'
 project_name: 'VilnaCRM PHP Service Template - Kubernetes deploy contract'
 epic: 'E13 (VilnaCRM-Org/php-service-template#205)'
-author: 'Claude Sonnet 5.5 (repository worker, orchestrated by session_01D9nsiYp2n5xYFmrity1EXs)'
+author: 'Repository worker subagent (orchestrated by session_01D9nsiYp2n5xYFmrity1EXs)'
 date: '2026-12-06'
 revision: '1 - planning baseline'
 ---
@@ -38,7 +38,7 @@ by recorded assumptions (`prd.md` A1 to A9), never by waiting.
 | Readiness         | `implementation-readiness.md`                                       | author self-check, independent review done | 2                                                             |
 
 Independent readiness review: **not performed by this worker.** The worker's toolset had no
-subagent or Task tool (verified with a tool search), so the Opus reviewer the brief asks for could
+subagent or Task tool (verified with a tool search), so the independent reviewer the brief asks for could
 not be spawned. The review instructions are recorded in `implementation-readiness.md`
 ("Independent review"). Update: the orchestrator dispatched it; the independent readiness agent
 recorded it in revision 2 of that file (READY WITH CONDITIONS, 0 blocking, 3 major and 6 minor
