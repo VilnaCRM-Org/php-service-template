@@ -34,7 +34,7 @@ by recorded assumptions (`prd.md` A1 to A9), never by waiting.
 | Brief             | `product-brief.md`                                                  | repository worker                          | 1                                                             |
 | PRD               | `prd.md` (22 FR, 11 NFR, 9 assumptions)                             | repository worker                          | 1                                                             |
 | Architecture      | `architecture.md` (9 ADRs, 13 risks)                                | repository worker                          | 1                                                             |
-| Epics and stories | `epics.md` (7 stories, 36 agent tasks, 4 human or maintainer tasks) | repository worker                          | 2 (PT-FR-21 added to S13.4 after the coverage script)         |
+| Epics and stories | `epics.md` (7 stories, 37 agent tasks, 4 human or maintainer tasks) | repository worker                          | 2 (PT-FR-21 added to S13.4 after the coverage script)         |
 | Readiness         | `implementation-readiness.md`                                       | author self-check, independent review done | 2                                                             |
 
 Independent readiness review: **not performed by this worker.** The worker's toolset had no
@@ -121,7 +121,7 @@ See `implementation-readiness.md` (conditions C1 to C11 and the six cross-reposi
 
 Each finding was verified against the current files and the repository code (`Makefile` line 151,
 `config/packages/messenger.yaml`, `.env`, `InMemorySymfonyEventBus`) before editing. All 19 were
-valid; none declined. Story, task and requirement counts are unchanged (36 agent tasks, 4 human
+valid; none declined. Story, task and requirement counts are unchanged (36 agent tasks, 37 after round 2, 4 human
 tasks, 22 FR, 11 NFR); the story order changed (S13.2 before S13.5).
 
 | Finding id | File               | Verdict | Fix                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -152,15 +152,35 @@ worker pods; the ServiceMonitor port moved from T13.5.3 to T13.4.1 (the chart ex
 S13.4); the epic header no longer calls S13.5 free of external dependencies; the key decision on
 the outbox matches ADR-T3.
 
+## Review round 2 (pull request review, 11 inline findings)
+
+Each finding was verified against the repository (`infrastructure/docker/caddy/Caddyfile`, `docker-compose*.yml`, `Dockerfile`, `Makefile`, workflows, `tests/Load`) and a local Composer run before editing. All 11 were valid; none declined. Agent tasks are now 37 (T13.3.7 added); stories, requirements and engineer-days are unchanged.
+
+| Finding id | File                          | Verdict | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ----------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4817332216 | `architecture.md`             | FIXED   | outbox rows get `next_attempt_at` with capped exponential backoff and jitter; the relay selects `published_at IS NULL AND next_attempt_at <= now() ORDER BY id`, so failed rows no longer monopolise the batch (ADR sequence, R-T6, T13.3.2, T13.3.4 with a `--batch=2` fairness test); `attempts` counting unchanged (no attempt cap or dlq exists for outbox rows)                                                                         |
+| 4817332224 | `architecture.md`             | FIXED   | latest-wins watermark is a conditional upsert (`ON CONFLICT DO UPDATE ... WHERE stored < excluded RETURNING`) as the first statement of the handler transaction, serialised per `(consumer, aggregate_id)` by the row lock; handler runs only when a row is returned; concurrent main-topic and retry-topic case added to T13.3.5 and ADR-T2                                                                                                 |
+| 4817332229 | `architecture.md`             | FIXED   | ADR-T7 and T13.5.2: the worker metrics listener runs in a separate `app:metrics:serve` process started with `proc_open`, serving an atomically rewritten snapshot file, so scrapes are answered during a long handler or retry sleep; scrape tests during a blocked handler and retry delay added                                                                                                                                            |
+| 4817332233 | `epics.md`                    | FIXED   | T13.1.1 baseline now runs `command -v composer git curl`                                                                                                                                                                                                                                                                                                                                                                                     |
+| 4817332238 | `epics.md`                    | FIXED   | interim `BrokerHealthProbeInterface` is always unhealthy until T13.2.5 (an empty `KAFKA_BROKERS` is not reachable); PT-FR-4 states an unconfigured broker counts as not reachable; Behat uses a test double for the healthy path                                                                                                                                                                                                             |
+| 4817332243 | `epics.md`                    | FIXED   | verified: `docker-compose.yml` and the load-test override build `frankenphp_prod`, the dev override builds `frankenphp_dev` with the `:8081` Caddyfile. Dev listener, `Makefile`, workflows and `tests/Load` stay on `:8081`; the shared compose healthcheck is removed (each stage bakes its own), the prod target is published on `:8080`, and the load-test override maps container `:8080` to host `:8081` with a `wget` check (T13.1.6) |
+| 4817332247 | `epics.md`                    | FIXED   | S13.2 now depends on S13.1 (story header, org line, dependency text, mermaid edge `S131 --> S132`, org story mapping); recommended order unchanged                                                                                                                                                                                                                                                                                           |
+| 4817332251 | `epics.md`                    | FIXED   | new T13.3.7: `doctrine_transaction` on the command bus, `OutboxEventBus` throws outside a transaction, rollback tests; acceptance line added; totals now 37 agent tasks (6 + 6 + 7 + 6 + 5 + 4 + 3), engineer-days unchanged at 22                                                                                                                                                                                                           |
+| 4817332253 | `epics.md`                    | FIXED   | T13.5.1 and ADR-T4: Caddy `format filter` with a `request>uri query` rule replacing the named sensitive parameters; acceptance check with a PII query value; PT-NFR-9 and S13.5 acceptance updated                                                                                                                                                                                                                                           |
+| 4817332255 | `epics.md`                    | FIXED   | T13.5.2 snapshot is written on every `WorkerRunningEvent` and every relay iteration; T13.3.4 relay scrape test fails if the loop does not write it                                                                                                                                                                                                                                                                                           |
+| 4817332259 | `implementation-readiness.md` | FIXED   | verified with Composer 2.8 (`^1` fails against `dev-master` without it, resolves 1.0.0 with it): the path-repository fallback sets `options.versions` for the candidate version; C1, R-T9 and T13.6.3 aligned                                                                                                                                                                                                                                |
+
+An independent check of this round added four follow-ups: the S13.1 interim readiness probe makes a real `ext-rdkafka` metadata request and the load-test override gains a single-node Kafka service and the prod runtime environment (so the k6 health scenario keeps its 204 between S13.1 and S13.2); the Caddy filter block uses the `fields` wrapper, case-sensitive parameter names and a `Referer` deletion; the worker metrics listener is a separate `proc_open` process with parent supervision and a `/tmp` `emptyDir` instead of a fork; the dev stage and compose port mappings are stated (`80` and `443` move to the dev override, `8080` to `docker-compose.prod.yml`). The backoff exponent is capped and the fairness test uses an injected clock. A last check fixed the compose details: the load-test stack does not include `docker-compose.yml`, so its stale port mappings are removed and `8080` is published once in `docker-compose.prod.yml` through `APP_HTTP_PORT`; the Caddy filter is given as a multi-line block; and the plan states that S13.1 needs no SQS or LocalStack at runtime.
+
 ## Artifact checksums (sha256, computed after the final prettier pass; this file excluded)
 
 ```text
 eafafd0da08d8f9ec052727b0acca654614d19fb7b6fc6bc2db382275ad5922a  research.md
 221d74e35ad4890ca361f32dbd42685d1c2ca905e3e0dc28a87931e13ec60f61  product-brief.md
-9c1dd70489e95f97b455232120b03d42546f47dbb638e3bc4a321dc217a5b94a  prd.md
-4aa58ca2b90b45e05cae403e4aa714414d5ececb1c9fa67702745878538e2fda  architecture.md
-d8705e957fdbe4d6b7f2d6be3d7eeb957ddd772af0bf7e79e211113ab98ed415  epics.md
-9748cd203cff50946dd6b14b118a48dd56a7af0c312d3527ebfac2f30a486fb1  implementation-readiness.md
+6ba2414da6794d8038da48eabc9f5b5c7da09d4b90a809b47fd4ba6ec517f3f8  prd.md
+eb412f6a82e25e49854229590c7d90cd15c255e09bea166f4e8ed5de96b37dfa  architecture.md
+b0e5822e78aaf68af4ca91454b33f275848be6698fd4c48fe05122e0784bca34  epics.md
+85fdda02d99745f9b89d4c264eecc3da8d56b48a384e0e65eabb188a16202bac  implementation-readiness.md
 ```
 
 ## Next step
