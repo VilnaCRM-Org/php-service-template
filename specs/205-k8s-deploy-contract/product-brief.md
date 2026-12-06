@@ -57,7 +57,7 @@ removal in core-service (#355), the AWS k6 harness.
 
 | Measure       | Target                                                                                                                              | Source       |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Image checks  | non-root numeric uid, read-only rootfs run, no `.env`, no composer or git, Trivy no critical                                        | S13.1        |
+| Image checks  | non-root numeric uid, read-only rootfs run, no `.env` (zero-byte fallback excepted, R-T3), no composer or git, Trivy no critical    | S13.1        |
 | Delivery      | duplicate delivery produces one effect; crash between write and publish loses no event                                              | S13.2, S13.3 |
 | Contract      | a generated service passes `service-ci.yml` unmodified; a thick chart template fails the check                                      | S13.4        |
 | Observability | every request log line is JSON with a trace id; `/metrics` exposes the standard histogram                                           | S13.5        |

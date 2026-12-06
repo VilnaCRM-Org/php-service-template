@@ -104,10 +104,13 @@ Repository sources read: `Dockerfile`, `docker-compose*.yml`, `infrastructure/do
 
 `symfony/monolog-bundle` with `JsonFormatter` to `php://stdout`, a processor that adds
 `trace_id` and `span_id` from the W3C `traceparent` header (generated when absent), and a
-scrubbing processor for configured keys (user-service #471 asks for PII scrubbing). Caddy access
-logs switch to `format json`; the access log records the trace id from the response `traceparent`
-header that PHP sets (so generated ids are logged too) and keeps the request `traceparent` header
-field for requests that send one.
+scrubbing processor for configured keys (user-service #471 asks for PII scrubbing). Only the 32-hex trace-id field of
+`traceparent` (`version-traceid-parentid-flags`) is used as `trace_id`. Caddy access logs switch
+to `format json`; PHP also sets a response header `X-Trace-Id` with the bare trace id (so generated
+ids are logged too) and the access log records it as `trace_id`, which avoids splitting
+`traceparent` in Caddy. `/ping` and `/healthz` are answered by Caddy without PHP, so they are
+skipped in the access log with `log_skip` (confirm against the pinned Caddy version) and every
+logged line has a `trace_id`.
 
 ## 5. Findings that change the plan
 

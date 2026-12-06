@@ -41,18 +41,18 @@ flowchart LR
   end
 ```
 
-| Concern | Today (code)                                                                                                       | Target                                                                                                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Image   | `Dockerfile` stages `frankenphp_base` (git, curl, composer), `frankenphp_dev`, `frankenphp_prod` (`USER www-data`) | Stages `base` (extensions only), `vendor` (composer, throw-away), `dev`, `prod` (copy of vendor + app, numeric uid, no composer, git, curl, `.env`) |
-| Bases   | tag `dunglas/frankenphp:1-php8.3.17-alpine`                                                                        | same line pinned `@sha256`, per-arch verified; the same for composer and installer images                                                           |
-| Startup | `docker-entrypoint.sh`: composer install, DB wait, migrations, setfacl                                             | prod: no entrypoint logic (`exec frankenphp run`); dev keeps the current script as `docker-entrypoint-dev.sh`                                       |
-| HTTP    | `{$SERVER_NAME}` TLS + Mercure; `:8081` plain with `APP_ENV` default `test`                                        | prod Caddyfile: `:8080` plain, `APP_ENV=prod` fixed, `/ping` and `/healthz` static, `:9090` metrics; the current Caddyfile stays for compose dev    |
-| Probes  | compose `HEALTHCHECK` curl `:8081/ping`                                                                            | chart: startup and liveness `/ping`, readiness `/api/health` on `http` port; compose uses busybox `wget`                                            |
-| Async   | `messenger.yaml` single `dsn` transport, SQS DSN in `.env`, in-memory bus                                          | package transport `kafka://`; `OutboxEventBus` decorating the event bus; relay and consumer commands as chart workers                               |
-| Metrics | none                                                                                                               | promphp + APCu; `MetricsSubscriber` for HTTP histogram; transport counters                                                                          |
-| Logs    | Caddy default                                                                                                      | Monolog JSON to stdout with trace id; Caddy JSON access log with the response trace id                                                              |
-| Deploy  | none                                                                                                               | `deploy/` tree of ADR-T8 and PT-FR-15, `.templatesyncignore`, three thin workflows                                                                  |
-| Local   | compose with LocalStack                                                                                            | compose with Kafka (KRaft) and a topic-init service; `deploy/Tiltfile`                                                                              |
+| Concern | Today (code)                                                                                                       | Target                                                                                                                                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Image   | `Dockerfile` stages `frankenphp_base` (git, curl, composer), `frankenphp_dev`, `frankenphp_prod` (`USER www-data`) | Stages `base` (extensions only), `vendor` (composer, throw-away), `dev`, `prod` (copy of vendor + app, numeric uid, no composer, git, curl, `.env` (zero-byte fallback excepted, R-T3)) |
+| Bases   | tag `dunglas/frankenphp:1-php8.3.17-alpine`                                                                        | same line pinned `@sha256`, per-arch verified; the same for composer and installer images                                                                                               |
+| Startup | `docker-entrypoint.sh`: composer install, DB wait, migrations, setfacl                                             | prod: no entrypoint logic (`exec frankenphp run`); dev keeps the current script as `docker-entrypoint-dev.sh`                                                                           |
+| HTTP    | `{$SERVER_NAME}` TLS + Mercure; `:8081` plain with `APP_ENV` default `test`                                        | prod Caddyfile: `:8080` plain, `APP_ENV=prod` fixed, `/ping` and `/healthz` static, `:9090` metrics; the current Caddyfile stays for compose dev                                        |
+| Probes  | compose `HEALTHCHECK` curl `:8081/ping`                                                                            | chart: startup and liveness `/ping`, readiness `/api/health` on `http` port; compose uses busybox `wget`                                                                                |
+| Async   | `messenger.yaml` single `dsn` transport, SQS DSN in `.env`, in-memory bus                                          | package transport `kafka://`; `OutboxEventBus` decorating the event bus; relay and consumer commands as chart workers                                                                   |
+| Metrics | none                                                                                                               | promphp + APCu; `MetricsSubscriber` for HTTP histogram; transport counters                                                                                                              |
+| Logs    | Caddy default                                                                                                      | Monolog JSON to stdout with trace id; Caddy JSON access log with the response trace id                                                                                                  |
+| Deploy  | none                                                                                                               | `deploy/` tree of ADR-T8 and PT-FR-15, `.templatesyncignore`, three thin workflows                                                                                                      |
+| Local   | compose with LocalStack                                                                                            | compose with Kafka (KRaft) and a topic-init service; `deploy/Tiltfile`                                                                                                                  |
 
 ## 2. Target runtime view
 
@@ -157,8 +157,10 @@ Kafka producer for outbox topics (research finding 7).
 New file `infrastructure/docker/caddy/Caddyfile.prod`: global `auto_https off`, `admin off`,
 `servers { metrics }` not used (app metrics only), `grace_period {$CADDY_GRACE_PERIOD:20s}`;
 site `:8080` with `/ping` and `/healthz` (`respond "pong" 200`), a matcher on `/metrics` and
-`/metrics/*` that answers 404 before `php_server` runs, JSON `log` (the access log records the trace
-id from the response `traceparent` header through `log_append`, plus the request header when sent),
+`/metrics/*` that answers 404 before `php_server` runs, JSON `log` (PHP sets the response header `X-Trace-Id` with the bare
+32-hex trace id, taken from the trace-id field of an incoming `traceparent` or generated, and the access log records it as `trace_id` through
+`log_append`; Caddy does not parse `traceparent` itself; the request header stays in the logged request fields), `log_skip` on the Caddy-only
+`/ping` and `/healthz` matchers (kubelet probes are not traced requests; confirm `log_skip` against the Caddy version of the FrankenPHP image pinned in T13.1.4, when T13.1.5 writes the Caddyfile),
 `php_server` with `env APP_ENV prod`; site `:9090` serving `/metrics` through PHP and nothing else. Mercure is not in
 the prod Caddyfile (core-service removes Mercure in #355; user-service does not use it); the
 current `Caddyfile` remains for compose dev. `/metrics` is denied on `:8080` and served only on its own port, so the
@@ -187,7 +189,7 @@ in T13.1.3 before the rest of the story builds on it.
 ### ADR-T7 Observability stack
 
 `promphp/prometheus_client_php` (APCu adapter) for metrics; `symfony/monolog-bundle` for logs.
-A `kernel.request` subscriber reads `traceparent`, stores the trace id in a request-scoped
+A `kernel.request` subscriber reads `traceparent`, validates it as `00-<32 hex>-<16 hex>-<2 hex>` with a trace-id that is not all zeros (otherwise generates a new one), stores only the 32-hex trace-id field in a request-scoped
 `TraceContext`; the Monolog processor and the outgoing Kafka headers read it. Route label is the
 matched route name, never the raw path (PT-NFR-9). Chart metadata (ServiceMonitor port `metrics`
 = 9090, path `/metrics`) is in `values.yaml` and mirrored by the library chart default.
