@@ -108,7 +108,7 @@ scrubbing processor for configured keys (user-service #471 asks for PII scrubbin
 `traceparent` (`version-traceid-parentid-flags`) is used as `trace_id`. Caddy access logs switch
 to `format json`; PHP also sets a response header `X-Trace-Id` with the bare trace id (so generated
 ids are logged too) and the access log records it as `trace_id`, which avoids splitting
-`traceparent` in Caddy. `/ping` and `/healthz` are answered by Caddy without PHP, so they are
+`traceparent` in Caddy. `/ping`, `/healthz` and the `:8080` `/metrics` 404 are answered by Caddy without PHP, so they are
 skipped in the access log with `log_skip` (confirm against the pinned Caddy version) and every
 logged line has a `trace_id`.
 

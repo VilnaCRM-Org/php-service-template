@@ -169,9 +169,9 @@ New file `infrastructure/docker/caddy/Caddyfile.prod`: global `auto_https off`, 
 site `:8080` with `/ping` and `/healthz` (`respond "pong" 200`), a matcher on `/metrics` and
 `/metrics/*` that answers 404 before `php_server` runs, JSON `log` (PHP sets the response header `X-Trace-Id` with the bare
 32-hex trace id, taken from the trace-id field of an incoming `traceparent` or generated, and the access log records it as `trace_id` through
-`log_append`; Caddy does not parse `traceparent` itself; the request header stays in the logged request fields), `log_skip` on the Caddy-only
-`/ping` and `/healthz` matchers (kubelet probes are not traced requests; confirm `log_skip` against the Caddy version of the FrankenPHP image pinned in T13.1.4, when T13.1.5 writes the Caddyfile),
-`php_server` with `env APP_ENV prod`; site `:9090` serving `/metrics` through PHP and nothing else. Mercure is not in
+`log_append`; Caddy does not parse `traceparent` itself; the request header stays in the logged request fields), `log_skip` on every Caddy-only
+response: the `/ping` and `/healthz` matchers (kubelet probes are not traced requests) and the `:8080` `/metrics` 404 matcher (it never reaches PHP, so it has no `X-Trace-Id`; confirm `log_skip` against the Caddy version of the FrankenPHP image pinned in T13.1.4, when T13.1.5 writes the Caddyfile),
+`php_server` with `env APP_ENV prod`; site `:9090` serving `/metrics` through PHP and nothing else (it has no `log` directive, so it writes no access-log line and every other path there is a Caddy-only response that is never logged). Mercure is not in
 the prod Caddyfile (core-service removes Mercure in #355; user-service does not use it); the
 current `Caddyfile` remains for compose dev. `/metrics` is denied on `:8080` and served only on its own port, so the
 same PHP application cannot expose it through `:8080`; the gateway additionally has no route to

@@ -135,7 +135,7 @@ tasks, 22 FR, 11 NFR); the story order changed (S13.2 before S13.5).
 | 4816879732 | `architecture.md`  | FIXED   | T13.2.6 and ADR-T9 update the `RUN_LOAD_TEST` launcher (Makefile line 151) to start `kafka kafka-init`; file map updated                                                                                                                                                                                                                                                                                               |
 | 4816879735 | `architecture.md`  | FIXED   | R-T9 and readiness C1 fallback is a `path` repository on `packages/messenger-kafka` in a clone at the tag; T13.6.3 aligned                                                                                                                                                                                                                                                                                             |
 | 4816879738 | `epics.md`         | FIXED   | S13.5 now depends on S13.2; order S13.1, S13.2, S13.5, S13.3, S13.4, S24.4, S13.6; graph, text and file map (`init-aws.sh` moved to S13.2) updated; counts unchanged                                                                                                                                                                                                                                                   |
-| 4816879742 | `epics.md`         | FIXED   | T13.5.1, ADR-T4 and research 4.4: Caddy access log records the response `traceparent` as `trace_id` plus the request header; follow-up: only the 32-hex trace-id field is logged (PHP sets `X-Trace-Id`), probe paths are skipped in the access log, PT-NFR-9 narrowed, three verification cases added                                                                                                                 |
+| 4816879742 | `epics.md`         | FIXED   | T13.5.1, ADR-T4 and research 4.4: Caddy access log records the response `traceparent` as `trace_id` plus the request header; follow-up: only the 32-hex trace-id field is logged (PHP sets `X-Trace-Id`), probe paths are skipped in the access log, PT-NFR-9 narrowed, three verification cases added; second follow-up: the `:8080` `/metrics` 404 is also skipped in the access log, with a check                   |
 | 4816879744 | `epics.md`         | FIXED   | T13.5.4 matches `ecr` as a whole word (`grep -wi`) and adds a bats negative case with an `APP_SECRET` line                                                                                                                                                                                                                                                                                                             |
 | 4816879748 | `epics.md`         | FIXED   | split repository receives `vX.Y.Z`, monorepo keeps `messenger-kafka/vX.Y.Z`; T13.6.1, T13.6.4, ADR-T1, PT-FR-11 aligned                                                                                                                                                                                                                                                                                                |
 | 4816879751 | `prd.md`           | FIXED   | PT-FR-12 owners split: HTTP, produced and consumed metrics in S13.5, `outbox_pending` in S13.3; PRD story and verification columns and S13.3/S13.5 requirement lines match                                                                                                                                                                                                                                             |
@@ -155,11 +155,11 @@ the outbox matches ADR-T3.
 ## Artifact checksums (sha256, computed after the final prettier pass; this file excluded)
 
 ```text
-6e9cde99e6e16ef80ff17c4ca64e1000700e6565f91e971355a96ea85f456c5a  research.md
+eafafd0da08d8f9ec052727b0acca654614d19fb7b6fc6bc2db382275ad5922a  research.md
 221d74e35ad4890ca361f32dbd42685d1c2ca905e3e0dc28a87931e13ec60f61  product-brief.md
-6d8d7eef20e8f96413121a52d9a90ec43c0f5c4914d0d6e3822f89f4b1b5651b  prd.md
-cdd13139bcf88ec9adbabf48619cbf5fdc804c17ddd00b13c6b097990571c03d  architecture.md
-3f0e9435feb573105a5022cff79d7cb0058358c03fb42c781aabd098dfc6f01b  epics.md
+9c1dd70489e95f97b455232120b03d42546f47dbb638e3bc4a321dc217a5b94a  prd.md
+4aa58ca2b90b45e05cae403e4aa714414d5ececb1c9fa67702745878538e2fda  architecture.md
+d8705e957fdbe4d6b7f2d6be3d7eeb957ddd772af0bf7e79e211113ab98ed415  epics.md
 9748cd203cff50946dd6b14b118a48dd56a7af0c312d3527ebfac2f30a486fb1  implementation-readiness.md
 ```
 
