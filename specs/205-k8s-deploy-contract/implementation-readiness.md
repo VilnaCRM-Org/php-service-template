@@ -4,7 +4,7 @@ bmalphCommand: implementation-readiness
 project_name: 'VilnaCRM PHP Service Template - Kubernetes deploy contract'
 epic: 'E13 (VilnaCRM-Org/php-service-template#205)'
 date: '2026-12-06'
-revision: '2 - independent review done'
+revision: '3 - pull request review round'
 ---
 
 # Implementation Readiness - PHP template deploy contract (E13)
@@ -42,7 +42,7 @@ findings open as conditions C10 and C11.
 
 | ID  | Condition                                                                                                                                                                                                                                                                                                                                                   | Gates                      |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| C1  | Human task H1: the split repository `VilnaCRM-Org/php-messenger-kafka` must exist before S13.6 starts; the fallback is a `vcs` repository on the template tag                                                                                                                                                                                               | S13.6                      |
+| C1  | Human task H1: the split repository `VilnaCRM-Org/php-messenger-kafka` must exist before S13.6 starts; the fallback is a Composer `path` repository on `packages/messenger-kafka` in a clone of the template at the tag (a `vcs` repository would expose the root `composer.json`)                                                                          | S13.6                      |
 | C2  | Human task H2 (opened at the start of S13.1): `deptrac.yaml` coverage for new `src/` classes and layers for the vendor namespaces they depend on (`RdKafka`, `VilnaCRM\MessengerKafka`, `Monolog`, `Prometheus`), `AGENTS.md` and `.claude/**` updates, and `/sdlc-setup` to create `.claude/php-sdlc.yml`, are maintainer actions under the approval label | S13.2, S13.3, S13.4, S13.5 |
 | C3  | S5.2 (envelope schema) and S27.4 (ACL and prefix tests) are not merged yet; the envelope in S13.3 is provisional (A3) and the CI comparison is added when S5.2 lands                                                                                                                                                                                        | S13.2, S13.3               |
 | C4  | `ext-rdkafka` on arm64 Alpine is unproven; the T13.1.2 spike decides Alpine versus Debian before S13.1 builds on it                                                                                                                                                                                                                                         | S13.1, S24.4               |
@@ -122,6 +122,15 @@ this bundle: `BMAD_REVIEW_SPEC_PATH=specs/205-k8s-deploy-contract` through the p
 | 14  | MINOR    | Pre-existing deptrac gap: the health subscribers and controller are uncovered today (`EventSub`, `Controller` are not in the collector)                                                                                                                        | open: condition C11, maintainer H2                                                                            |
 
 Counts: 0 BLOCKING, 3 MAJOR (3 fixed), 11 MINOR (6 fixed, 3 accepted, 2 open).
+
+### Review round 3 (pull request review)
+
+19 inline findings, all verified and fixed (table in `run-summary.md`, section "Review round"). Effects
+on this report: S13.5 now depends on S13.2 (recommended order S13.1, S13.2, S13.5, S13.3, S13.4,
+S24.4, S13.6); C1 fallback is a `path` repository on the package directory; PT-NFR-3 is scoped to
+outbox topics with an explicit `best_effort_topics` exclusion; the ordering contract, worker metrics
+scrape path and split-repository `vX.Y.Z` tag are specified. Task, requirement and condition counts
+are unchanged.
 
 Verdict: **READY WITH CONDITIONS**. Conditions C1 to C11 gate the named stories; none blocks the
 bundle or S13.1 from starting.

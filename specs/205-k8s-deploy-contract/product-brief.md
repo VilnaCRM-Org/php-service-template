@@ -14,8 +14,9 @@ inputDocuments: [specs/205-k8s-deploy-contract/research.md]
 
 `php-service-template` is the parent of user-service and core-service. Today it builds a fat
 image (composer, git, curl, a baked `.env`), migrates and installs dependencies at container
-start, publishes events through SQS and LocalStack, and has no chart, no metrics, no JSON logs
-and no publish workflow. The approved strategy puts every service on Kubernetes with one
+start, configures SQS and LocalStack for async messaging although `InMemorySymfonyEventBus`
+dispatches domain events synchronously in process and the Messenger routing is empty (SQS is not
+on the event path today), and has no chart, no metrics, no JSON logs and no publish workflow. The approved strategy puts every service on Kubernetes with one
 reference layout, Kafka instead of SQS and Prometheus instead of EMF. If each PHP service solves
 this alone, the two copies drift and the Kafka delivery rules (outbox, idempotency, retry and
 DLQ) are implemented twice.

@@ -108,28 +108,63 @@ NOT APPLICABLE carries the reason, usually "implementation-phase skill; executed
 
 - The Kafka transport is a monorepo package (`packages/messenger-kafka`) split to a public repository, to avoid editing locked quality configuration and to satisfy S13.6.
 - Both `/ping` and `/healthz` are served; `/metrics` is on its own port.
-- Outbox only for authoritative topics; classic FrankenPHP requests never hold a producer for them.
+- Outbox for every topic with a stateful or authoritative consumer; direct send only for topics in `best_effort_topics` (empty in the template); classic FrankenPHP requests never hold a producer for outbox topics.
 - The prod image has no `.env`, no composer, no git, no curl, a numeric uid and a different entrypoint and Caddyfile.
 - Locked files and steering files are maintainer tasks (H2), never agent edits.
 
 ## Warnings and open questions
 
-See `implementation-readiness.md` (conditions C1 to C9 and the six cross-repository warnings) and
+See `implementation-readiness.md` (conditions C1 to C11 and the six cross-repository warnings) and
 `prd.md` assumptions A1 to A9.
+
+## Review round (pull request review, 19 inline findings)
+
+Each finding was verified against the current files and the repository code (`Makefile` line 151,
+`config/packages/messenger.yaml`, `.env`, `InMemorySymfonyEventBus`) before editing. All 19 were
+valid; none declined. Story, task and requirement counts are unchanged (36 agent tasks, 4 human
+tasks, 22 FR, 11 NFR); the story order changed (S13.2 before S13.5).
+
+| Finding id | File               | Verdict | Fix                                                                                                                                                                                             |
+| ---------- | ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4816879709 | `architecture.md`  | FIXED   | deploy-layout reference now names ADR-T8 and PT-FR-15 (no section 4.2 exists)                                                                                                                   |
+| 4816879713 | `architecture.md`  | FIXED   | relay sequence marks a row published only on a successful delivery report; a failed report leaves it unpublished and counts an attempt (PT-FR-9, T13.3.4 test)                                  |
+| 4816879723 | `architecture.md`  | FIXED   | ADR-T2 states the ordering contract: no per-aggregate order across retries, consumers tolerate reordering, `ordering: latest-wins` watermark on UUID v7 event ids; PT-FR-10 and T13.3.5 test it |
+| 4816879725 | `architecture.md`  | FIXED   | ADR-T3 requires the outbox for stateful or authoritative topics; direct send only for `best_effort_topics` (empty in the template), enforced by `kafka-config-check`                            |
+| 4816879727 | `architecture.md`  | FIXED   | ADR-T4 denies `/metrics` on `:8080` before `php_server`; gateway exclusion stated; T13.5.3 updated                                                                                              |
+| 4816879730 | `architecture.md`  | FIXED   | ADR-T6 and T13.1.6: exact zero-byte `.env` allowed only with `IMAGE_CHECK_ALLOW_EMPTY_ENV=1`; bats cases added                                                                                  |
+| 4816879732 | `architecture.md`  | FIXED   | T13.2.6 and ADR-T9 update the `RUN_LOAD_TEST` launcher (Makefile line 151) to start `kafka kafka-init`; file map updated                                                                        |
+| 4816879735 | `architecture.md`  | FIXED   | R-T9 and readiness C1 fallback is a `path` repository on `packages/messenger-kafka` in a clone at the tag; T13.6.3 aligned                                                                      |
+| 4816879738 | `epics.md`         | FIXED   | S13.5 now depends on S13.2; order S13.1, S13.2, S13.5, S13.3, S13.4, S24.4, S13.6; graph, text and file map (`init-aws.sh` moved to S13.2) updated; counts unchanged                            |
+| 4816879742 | `epics.md`         | FIXED   | T13.5.1, ADR-T4 and research 4.4: Caddy access log records the response `traceparent` as `trace_id` plus the request header                                                                     |
+| 4816879744 | `epics.md`         | FIXED   | T13.5.4 matches `ecr` as a whole word (`grep -wi`) and adds a bats negative case with an `APP_SECRET` line                                                                                      |
+| 4816879748 | `epics.md`         | FIXED   | split repository receives `vX.Y.Z`, monorepo keeps `messenger-kafka/vX.Y.Z`; T13.6.1, T13.6.4, ADR-T1, PT-FR-11 aligned                                                                         |
+| 4816879751 | `prd.md`           | FIXED   | PT-FR-12 owners split: HTTP, produced and consumed metrics in S13.5, `outbox_pending` in S13.3; PRD story and verification columns and S13.3/S13.5 requirement lines match                      |
+| 4816879754 | `prd.md`           | FIXED   | PT-NFR-3 covers all outbox topics; only `best_effort_topics` may lose events and are excluded explicitly (reconciled with ADR-T3)                                                               |
+| 4816879756 | `product-brief.md` | FIXED   | problem statement: SQS is configured, but `InMemorySymfonyEventBus` dispatches synchronously with empty Messenger routing                                                                       |
+| 4816879759 | `research.md`      | FIXED   | each worker pod serves its own `:9090/metrics` (`WorkerMetricsServer`, `WorkerRunningEvent`); ADR-T7, PT-FR-12, A4, T13.3.4, T13.4.1, T13.5.2 updated                                           |
+| 4816879763 | `run-summary.md`   | FIXED   | conditions range now C1 to C11                                                                                                                                                                  |
+| 4816879769 | `run-summary.md`   | FIXED   | checksum table recomputed after the last edit                                                                                                                                                   |
+| 4816879780 | `run-summary.md`   | FIXED   | completed review removed from the next steps                                                                                                                                                    |
+
+An independent check of this round added consistency fixes: ADR-T2 names where event ids are
+minted and the preconditions of the `latest-wins` watermark; ADR-T7 admits vmagent to `:9090` on
+worker pods; the ServiceMonitor port moved from T13.5.3 to T13.4.1 (the chart exists only after
+S13.4); the epic header no longer calls S13.5 free of external dependencies; the key decision on
+the outbox matches ADR-T3.
 
 ## Artifact checksums (sha256, computed after the final prettier pass; this file excluded)
 
 ```text
-b8d5e6c188a22420f3b67419dfcafb92ec189b4bdd2fcf0d57ccdd74ab4304fa  research.md
-5543c9af0b4a86da78c5eea75c0259de60ffbea44ba598d23ff72539399ebf8c  product-brief.md
-6a8818fed1b26b2bcf540864d3e475a60612ff97eb6e72fb357e201ca416905b  prd.md
-786fc8438a430af9a643fe072b712279ba225192a5558c3f830988a3f654b5f3  architecture.md
-99846d1c7285efcbe75499250f10cd80e774358a79892aa343a2b94ce8448418  epics.md
-e6b4257c76463caa89096a6a52532f2018f1da8f7b734702cf952410c4c5ef65  implementation-readiness.md
+0ffcce99a8c7ed081963483fb9fd18be29f3669bb46f932bcca9053bcf53f41e  research.md
+80889c4ab9b5e881eb8f6f0d5aeb2f3d1c8f7bceb67ab3cb5333f2d8a99874b5  product-brief.md
+0c58d773680b434b91c05f935c0004304f9d0ddbb5a72e11384113ba28bb006f  prd.md
+24df11751ab042e6f8dcef1ab6dba8cd4c36fb27889590f402ca73db107184a2  architecture.md
+00341cb69d6dc4e4a0fd236e43c42890d3fdc97fb9e6b0adbadca54efe96f1dc  epics.md
+9748cd203cff50946dd6b14b118a48dd56a7af0c312d3527ebfac2f30a486fb1  implementation-readiness.md
 ```
 
 ## Next step
 
-Orchestrator: dispatch the independent readiness review, push the branch serially, open the pull
-request (title `docs(#205): plan E13 deploy contract for the PHP template`), and post the proposed
-checklist on VilnaCRM-Org/php-service-template#205.
+Orchestrator: push the review-round changes to the open pull request (title
+`docs(#205): plan E13 deploy contract for the PHP template`), and post the proposed checklist on
+VilnaCRM-Org/php-service-template#205.

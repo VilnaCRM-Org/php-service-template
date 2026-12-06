@@ -50,8 +50,8 @@ flowchart LR
 | Probes  | compose `HEALTHCHECK` curl `:8081/ping`                                                                            | chart: startup and liveness `/ping`, readiness `/api/health` on `http` port; compose uses busybox `wget`                                            |
 | Async   | `messenger.yaml` single `dsn` transport, SQS DSN in `.env`, in-memory bus                                          | package transport `kafka://`; `OutboxEventBus` decorating the event bus; relay and consumer commands as chart workers                               |
 | Metrics | none                                                                                                               | promphp + APCu; `MetricsSubscriber` for HTTP histogram; transport counters                                                                          |
-| Logs    | Caddy default                                                                                                      | Monolog JSON to stdout with trace id; Caddy JSON access log                                                                                         |
-| Deploy  | none                                                                                                               | `deploy/` tree of §4.2, `.templatesyncignore`, three thin workflows                                                                                 |
+| Logs    | Caddy default                                                                                                      | Monolog JSON to stdout with trace id; Caddy JSON access log with the response trace id                                                              |
+| Deploy  | none                                                                                                               | `deploy/` tree of ADR-T8 and PT-FR-15, `.templatesyncignore`, three thin workflows                                                                  |
 | Local   | compose with LocalStack                                                                                            | compose with Kafka (KRaft) and a topic-init service; `deploy/Tiltfile`                                                                              |
 
 ## 2. Target runtime view
@@ -65,6 +65,7 @@ flowchart LR
    worker Deployment "relay"     (bin/console app:outbox:relay)  ── SKIP LOCKED batch ──> Kafka <topic>
    worker Deployment "consumer"  (bin/console messenger:consume kafka_events) <── Kafka <topic>, <topic>.retry
                                                                            └─ failure after retries ──> <topic>.dlq
+   vmagent ───────HTTP :9090 /metrics──> each worker pod (own registry, own listener)
 ```
 
 ### 2.1 Outbox and relay sequence
@@ -80,7 +81,11 @@ sequenceDiagram
     R->>DB: BEGIN; SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT n FOR UPDATE SKIP LOCKED
     R->>K: produce(topic, key=aggregate id, headers=envelope) idempotent, acks=all
     K-->>R: delivery report
-    R->>DB: UPDATE published_at; COMMIT
+    alt delivery report err is 0
+      R->>DB: UPDATE published_at; COMMIT
+    else delivery failed
+      R->>DB: UPDATE attempts; COMMIT (published_at stays NULL, row eligible for the next poll)
+    end
   end
   Note over R,K: crash after produce and before COMMIT: row stays unpublished, re-sent on restart (duplicate on topic, deduplicated by consumer)
 ```
@@ -100,8 +105,9 @@ Decision: `packages/messenger-kafka/` (namespace `VilnaCRM\MessengerKafka\`) wit
 `composer.json`, `phpunit.xml.dist`, `psalm.xml`, `phpcs`/`php-cs-fixer` config and Makefile
 targets (`package-tests`, `package-static`, `package-release-check`). The template requires it
 through a `path` repository. A release workflow splits the subtree with the tag
-`messenger-kafka/vX.Y.Z` into the public repository `VilnaCRM-Org/php-messenger-kafka`; consumers
-require `vilnacrm/messenger-kafka:^X`. Why: the root quality configuration is locked and scans
+`messenger-kafka/vX.Y.Z` (the monorepo tag stays namespaced and is the release trigger) into the
+public repository `VilnaCRM-Org/php-messenger-kafka`, where the same release step pushes the
+Composer-parseable tag `vX.Y.Z`; consumers require `vilnacrm/messenger-kafka:^X`. Why: the root quality configuration is locked and scans
 `src`; the package must not require a locked-file edit and must be extractable (S13.6).
 Consequence: a human-only org action creates the split repository (assumption A2); the package
 gates are new files at the same thresholds as the template's (PT-NFR-7). Alternative rejected:
@@ -120,23 +126,44 @@ Retry: on handler failure the receiver republishes to `<topic>.retry` with `x-re
 `x-not-before` headers (Kafka has no per-message delay; the retry consumer sleeps until
 `not-before`), then to `<topic>.dlq` after `max_retries`, then commits the original offset.
 
-### ADR-T3 Outbox for authoritative topics, direct send for the rest
+Ordering contract (testable): Kafka orders records per key only on the main topic; the retry path
+(and a relay re-send after a failed delivery report) can let a later event of the same aggregate
+overtake an earlier one. The package therefore gives no
+per-aggregate ordering guarantee across retries. Consumers with state must be idempotent and
+tolerate reordering. The supported mechanism is `ordering: latest-wins` on the consumer: the
+middleware stores `(consumer, aggregate_id, last_event_id)` in the handler's transaction (UUID v7
+event ids sort by creation time) and acknowledges an event older than the watermark as stale
+without calling the handler. Where ids are minted: `EventIdFactoryInterface` (T13.3.1) mints the
+UUID v7 when the aggregate records the event, inside the write transaction that `OutboxEventBus`
+commits, so per-aggregate id order equals commit order only while writes to one aggregate are
+serialised (row lock or optimistic version) and pod clocks are synchronised (the v7 generator is
+monotonic per process only); `latest-wins` is meant for handlers whose events carry the full state
+they apply. Test: event 2 consumed before the retried event 1 gives one handler effect (event 2)
+and event 1 is skipped as stale (T13.3.5).
 
-Events on topics with stateful consumers (`user.events.v1` in the consuming service) go through
-the outbox. Topics without a stateful consumer may use the `kafka://` sender directly
-(at-most-once to the broker if the process dies between commit and send; documented per topic in
-`docs`). The template ships both senders and one routing example. HTTP requests never hold a
+### ADR-T3 Outbox for stateful and authoritative topics, direct send only for listed topics
+
+Events on topics with stateful or authoritative consumers (`user.events.v1` in the consuming
+service) go through the outbox; this is the set PT-NFR-3 covers. Direct send through the `kafka://`
+sender is allowed only for topics named in the `best_effort_topics` list of the package
+configuration (empty in the template, each entry documented in `docs`); such topics may lose an
+event if the process dies between commit and send and are explicitly excluded from PT-NFR-3.
+`make kafka-config-check` fails when a routing entry uses direct send for a topic that is not in
+the list. The template ships both senders and one routing example. HTTP requests never hold a
 Kafka producer for outbox topics (research finding 7).
 
 ### ADR-T4 Prod Caddyfile and ports
 
 New file `infrastructure/docker/caddy/Caddyfile.prod`: global `auto_https off`, `admin off`,
 `servers { metrics }` not used (app metrics only), `grace_period {$CADDY_GRACE_PERIOD:20s}`;
-site `:8080` with `/ping` and `/healthz` (`respond "pong" 200`), JSON `log`, `php_server` with
-`env APP_ENV prod`; site `:9090` serving `/metrics` through PHP and nothing else. Mercure is not in
+site `:8080` with `/ping` and `/healthz` (`respond "pong" 200`), a matcher on `/metrics` and
+`/metrics/*` that answers 404 before `php_server` runs, JSON `log` (the access log records the trace
+id from the response `traceparent` header through `log_append`, plus the request header when sent),
+`php_server` with `env APP_ENV prod`; site `:9090` serving `/metrics` through PHP and nothing else. Mercure is not in
 the prod Caddyfile (core-service removes Mercure in #355; user-service does not use it); the
-current `Caddyfile` remains for compose dev. `/metrics` on its own port means no gateway route can
-reach it and the NetworkPolicy can allow vmagent to `:9090` only.
+current `Caddyfile` remains for compose dev. `/metrics` is denied on `:8080` and served only on its own port, so the
+same PHP application cannot expose it through `:8080`; the gateway additionally has no route to
+`:9090`, and the NetworkPolicy allows vmagent to `:9090` only.
 
 ### ADR-T5 Read-only filesystem layout
 
@@ -152,7 +179,9 @@ The prod stage runs with `APP_ENV=prod` and `APP_RUNTIME_OPTIONS={"disable_doten
 image environment, copies the application without `.env`, `.env.test` and `.env.local.php`
 (add `.env` to `.dockerignore` for the prod build; the dev stage mounts the working tree and keeps
 `.env`), and does not run `composer dump-env`. `make image-check` fails when any `.env*` file or
-`.env.local.php` exists in the image. Risk R-T3: Symfony Runtime must boot without `.env`; proved
+`.env.local.php` exists in the image, with one allowance: when the R-T3 fallback is active
+(`IMAGE_CHECK_ALLOW_EMPTY_ENV=1`) a zero-byte `/srv/app/.env` passes; a non-empty `.env` or any
+other `.env*` file still fails. Risk R-T3: Symfony Runtime must boot without `.env`; proved
 in T13.1.3 before the rest of the story builds on it.
 
 ### ADR-T7 Observability stack
@@ -162,6 +191,12 @@ A `kernel.request` subscriber reads `traceparent`, stores the trace id in a requ
 `TraceContext`; the Monolog processor and the outgoing Kafka headers read it. Route label is the
 matched route name, never the raw path (PT-NFR-9). Chart metadata (ServiceMonitor port `metrics`
 = 9090, path `/metrics`) is in `values.yaml` and mirrored by the library chart default.
+Worker metrics: the relay and consumer pods do not share APCu with the HTTP pod, so each worker
+pod runs its own metrics listener on `:9090` (`WorkerMetricsServer` in the package, an in-process
+registry, polled without blocking on every `WorkerRunningEvent` and every relay iteration, enabled
+by `METRICS_LISTEN`). The chart declares the `metrics` port on the worker Deployments and a pod
+monitor selects them; the NetworkPolicy admits vmagent to `:9090` on the worker pods as well (no
+other ingress); the HTTP pod's `/metrics` never reports worker series.
 
 ### ADR-T8 Layout and workflows
 
@@ -175,7 +210,8 @@ separate decision, see risks).
 
 ### ADR-T9 Local development without AWS
 
-`docker-compose.override.yml` and `docker-compose.load_test.override.yml` replace `localstack`
+`docker-compose.override.yml`, `docker-compose.load_test.override.yml` and the `RUN_LOAD_TEST`
+launcher in the `Makefile` (which starts `php database localstack` today) replace `localstack`
 with `kafka` (`apache/kafka` KRaft single node, pinned by digest) and `kafka-init` (creates the
 template topics with the same names as `deploy/chart/values.yaml` `kafka.topics`); a `valkey`
 service is added for `CACHE_DSN`. `MESSENGER_TRANSPORT_DSN` becomes
@@ -184,15 +220,15 @@ Kafka metadata check.
 
 ## 4. File-level change map (by story)
 
-| Story | Create                                                                                                                                                                                                                                                                                                                      | Modify                                                                                                                                                                           | Remove                                                       |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| S13.1 | `infrastructure/docker/caddy/Caddyfile.prod`, `infrastructure/docker/php/docker-entrypoint-dev.sh`, `scripts/image-check.sh`, `tests/CLI/bats/make_image_check_tests.bats`                                                                                                                                                  | `Dockerfile`, `.dockerignore`, `docker-compose*.yml` (healthcheck, ports), `infrastructure/docker/php/conf.d/app.prod.ini`, `Makefile` (`image-check`), `.github/dependabot.yml` | `docker-entrypoint.sh` logic for prod                        |
-| S13.2 | `packages/messenger-kafka/**`, `config/packages/messenger.yaml` (rewritten), `scripts/check-kafka-config.sh`, compose `kafka` services                                                                                                                                                                                      | `composer.json` (path repo, `ext-rdkafka`), `.env`, `Makefile` (`package-tests`, `kafka-config-check`), `BrokerCheckSubscriber`, its tests, Behat context                        | `Aws\Sqs\SqsClient` service, `AWS_SQS_*`                     |
-| S13.3 | `packages/messenger-kafka/src/{Outbox,Idempotency}/**` (writer, relay engine, `IdempotencyMiddleware`), `src/Shared/Infrastructure/Bus/Event/OutboxEventBus.php` (+ Doctrine mapping, migration `Version2026...Outbox.php`), `OutboxRelayCommand` (glue), `UuidV7EventIdFactory`, `scripts/check-expand-only-migrations.sh` | `config/services.yaml`, `DomainEvent` factory call sites, `deptrac` request (maintainer)                                                                                         | none                                                         |
-| S13.4 | `deploy/**`, `.templatesyncignore`, `.github/workflows/{ci,publish,promote}.yml`, `scripts/check-thin-chart.sh`, `scripts/check-release-yaml.sh`                                                                                                                                                                            | `README.md`, `Makefile` (`chart-lint`, `chart-render`, `chart-test`)                                                                                                             | none                                                         |
-| S13.5 | `src/Shared/Application/Observability/**` (subscriber, processor), `config/packages/monolog.yaml`, `config/packages/metrics.yaml`, `scripts/no-aws-check.sh`                                                                                                                                                                | `composer.json`, `Caddyfile.prod`, `.env`                                                                                                                                        | `aws/aws-sdk-php`, `AWS_*`, `LOCALSTACK_PORT`, `init-aws.sh` |
-| S13.6 | `.github/workflows/package-release.yml`, `packages/messenger-kafka/CHANGELOG.md`, `scripts/package-release-check.sh`, `docs/` entry                                                                                                                                                                                         | `packages/messenger-kafka/composer.json`                                                                                                                                         | none                                                         |
-| S24.4 | none                                                                                                                                                                                                                                                                                                                        | `.github/workflows/publish.yml` (matrix inputs), `scripts/image-smoke.sh`                                                                                                        | none                                                         |
+| Story | Create                                                                                                                                                                                                                                                                                                                      | Modify                                                                                                                                                                                                              | Remove                                                  |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| S13.1 | `infrastructure/docker/caddy/Caddyfile.prod`, `infrastructure/docker/php/docker-entrypoint-dev.sh`, `scripts/image-check.sh`, `tests/CLI/bats/make_image_check_tests.bats`                                                                                                                                                  | `Dockerfile`, `.dockerignore`, `docker-compose*.yml` (healthcheck, ports), `infrastructure/docker/php/conf.d/app.prod.ini`, `Makefile` (`image-check`), `.github/dependabot.yml`                                    | `docker-entrypoint.sh` logic for prod                   |
+| S13.2 | `packages/messenger-kafka/**`, `config/packages/messenger.yaml` (rewritten), `scripts/check-kafka-config.sh`, compose `kafka` services                                                                                                                                                                                      | `composer.json` (path repo, `ext-rdkafka`), `.env`, `Makefile` (`package-tests`, `kafka-config-check`, `RUN_LOAD_TEST` services `php database kafka kafka-init`), `BrokerCheckSubscriber`, its tests, Behat context | `Aws\Sqs\SqsClient` service, `AWS_SQS_*`, `init-aws.sh` |
+| S13.3 | `packages/messenger-kafka/src/{Outbox,Idempotency}/**` (writer, relay engine, `IdempotencyMiddleware`), `src/Shared/Infrastructure/Bus/Event/OutboxEventBus.php` (+ Doctrine mapping, migration `Version2026...Outbox.php`), `OutboxRelayCommand` (glue), `UuidV7EventIdFactory`, `scripts/check-expand-only-migrations.sh` | `config/services.yaml`, `DomainEvent` factory call sites, `deptrac` request (maintainer)                                                                                                                            | none                                                    |
+| S13.4 | `deploy/**`, `.templatesyncignore`, `.github/workflows/{ci,publish,promote}.yml`, `scripts/check-thin-chart.sh`, `scripts/check-release-yaml.sh`                                                                                                                                                                            | `README.md`, `Makefile` (`chart-lint`, `chart-render`, `chart-test`)                                                                                                                                                | none                                                    |
+| S13.5 | `src/Shared/Application/Observability/**` (subscriber, processor), `config/packages/monolog.yaml`, `config/packages/metrics.yaml`, `scripts/no-aws-check.sh`                                                                                                                                                                | `composer.json`, `Caddyfile.prod`, `.env`                                                                                                                                                                           | `aws/aws-sdk-php`, `AWS_*`, `LOCALSTACK_PORT`           |
+| S13.6 | `.github/workflows/package-release.yml`, `packages/messenger-kafka/CHANGELOG.md`, `scripts/package-release-check.sh`, `docs/` entry                                                                                                                                                                                         | `packages/messenger-kafka/composer.json`                                                                                                                                                                            | none                                                    |
+| S24.4 | none                                                                                                                                                                                                                                                                                                                        | `.github/workflows/publish.yml` (matrix inputs), `scripts/image-smoke.sh`                                                                                                                                           | none                                                    |
 
 Exact class placement inside `src/` follows `code-organization` (directory X holds only class
 type X) and must be matched to existing `deptrac.yaml` collectors; any class that deptrac
@@ -213,21 +249,21 @@ reports as uncovered becomes a maintainer task (R-T2), never an edit by the agen
 
 ## 6. Risks
 
-| ID    | Risk                                                                                                           | Likelihood    | Impact | Mitigation                                                                                                                                                  | Story               |
-| ----- | -------------------------------------------------------------------------------------------------------------- | ------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| R-T1  | `ext-rdkafka` does not build on arm64 Alpine or builds only slowly under emulation                             | M             | H      | Verify first in S13.1 spike (T13.1.2); use native arm64 runners through the reusable workflow; fall back to a Debian-based FrankenPHP image if Alpine fails | S13.1, S24.4        |
-| R-T2  | New classes uncovered by locked `deptrac.yaml`                                                                 | H             | M      | Keep new code in the package; for glue (and vendor-namespace layers), maintainer task H2 with approval label, opened at the start of S13.1                  | S13.2, S13.3, S13.5 |
-| R-T3  | Symfony Runtime fails without `.env`                                                                           | M             | M      | Prove in T13.1.3; fallback is a minimal empty `.env` created in the image with no values                                                                    | S13.1               |
-| R-T4  | Read-only rootfs breaks Caddy or Symfony cache writes                                                          | M             | M      | `docker run --read-only` test with tmpfs mounts in `make image-check`                                                                                       | S13.1               |
-| R-T5  | Duplicate delivery after relay crash                                                                           | H (by design) | L      | Idempotent consumers, idempotent producer (R8 of the org)                                                                                                   | S13.3               |
-| R-T6  | Outbox growth and table bloat                                                                                  | M             | M      | Retention command and `outbox_pending` gauge, index on `(published_at, id)`                                                                                 | S13.3               |
-| R-T7  | PgBouncer transaction mode breaks `SKIP LOCKED` relay                                                          | L             | H      | Everything inside one transaction, no advisory locks, no `LISTEN`; integration test against a PgBouncer container                                           | S13.3               |
-| R-T8  | Template-sync overwrites consumers' diverged Dockerfile and config                                             | H             | M      | `.templatesyncignore`; consumers adopt via E14 and E15 stories, not via sync PRs                                                                            | S13.4               |
-| R-T9  | The split repository does not exist when S13.6 starts                                                          | M             | M      | Human-only org task opened at the start of S13.2; consumers can use a `vcs` repository on the template tag meanwhile (documented fallback)                  | S13.6               |
-| R-T10 | Envelope schema from S5.2 differs from the provisional one                                                     | M             | M      | Schema version field, additive-only rule, CI comparison once available                                                                                      | S13.3               |
-| R-T11 | Kafka-dependent tests are flaky in CI                                                                          | M             | M      | Unique topics, bounded polling, container healthcheck, three-run stability check                                                                            | S13.2               |
-| R-T12 | The php-backend-sdlc profile `.claude/php-sdlc.yml` is absent, so implementer agents cannot run stage commands | H             | M      | Maintainer task: run `/sdlc-setup` (writes `.claude/**` and the governance block); until then implementers follow `AGENTS.md` and the make targets directly | all                 |
-| R-T13 | Divergence between the PHP (`/ping`) and org story (`/healthz`) probe paths                                    | L             | L      | Both served (A1); chart default documented                                                                                                                  | S13.1               |
+| ID    | Risk                                                                                                           | Likelihood    | Impact | Mitigation                                                                                                                                                                                                                                                                                                             | Story               |
+| ----- | -------------------------------------------------------------------------------------------------------------- | ------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R-T1  | `ext-rdkafka` does not build on arm64 Alpine or builds only slowly under emulation                             | M             | H      | Verify first in S13.1 spike (T13.1.2); use native arm64 runners through the reusable workflow; fall back to a Debian-based FrankenPHP image if Alpine fails                                                                                                                                                            | S13.1, S24.4        |
+| R-T2  | New classes uncovered by locked `deptrac.yaml`                                                                 | H             | M      | Keep new code in the package; for glue (and vendor-namespace layers), maintainer task H2 with approval label, opened at the start of S13.1                                                                                                                                                                             | S13.2, S13.3, S13.5 |
+| R-T3  | Symfony Runtime fails without `.env`                                                                           | M             | M      | Prove in T13.1.3; fallback is a minimal empty `.env` created in the image with no values                                                                                                                                                                                                                               | S13.1               |
+| R-T4  | Read-only rootfs breaks Caddy or Symfony cache writes                                                          | M             | M      | `docker run --read-only` test with tmpfs mounts in `make image-check`                                                                                                                                                                                                                                                  | S13.1               |
+| R-T5  | Duplicate delivery after relay crash                                                                           | H (by design) | L      | Idempotent consumers, idempotent producer (R8 of the org)                                                                                                                                                                                                                                                              | S13.3               |
+| R-T6  | Outbox growth and table bloat                                                                                  | M             | M      | Retention command and `outbox_pending` gauge, index on `(published_at, id)`                                                                                                                                                                                                                                            | S13.3               |
+| R-T7  | PgBouncer transaction mode breaks `SKIP LOCKED` relay                                                          | L             | H      | Everything inside one transaction, no advisory locks, no `LISTEN`; integration test against a PgBouncer container                                                                                                                                                                                                      | S13.3               |
+| R-T8  | Template-sync overwrites consumers' diverged Dockerfile and config                                             | H             | M      | `.templatesyncignore`; consumers adopt via E14 and E15 stories, not via sync PRs                                                                                                                                                                                                                                       | S13.4               |
+| R-T9  | The split repository does not exist when S13.6 starts                                                          | M             | M      | Human-only org task opened at the start of S13.2; consumers can use a Composer `path` repository pointing at `packages/messenger-kafka` in a clone of the template at the release tag meanwhile (documented fallback; a `vcs` repository on the template tag would expose the root `composer.json`, not the package's) | S13.6               |
+| R-T10 | Envelope schema from S5.2 differs from the provisional one                                                     | M             | M      | Schema version field, additive-only rule, CI comparison once available                                                                                                                                                                                                                                                 | S13.3               |
+| R-T11 | Kafka-dependent tests are flaky in CI                                                                          | M             | M      | Unique topics, bounded polling, container healthcheck, three-run stability check                                                                                                                                                                                                                                       | S13.2               |
+| R-T12 | The php-backend-sdlc profile `.claude/php-sdlc.yml` is absent, so implementer agents cannot run stage commands | H             | M      | Maintainer task: run `/sdlc-setup` (writes `.claude/**` and the governance block); until then implementers follow `AGENTS.md` and the make targets directly                                                                                                                                                            | all                 |
+| R-T13 | Divergence between the PHP (`/ping`) and org story (`/healthz`) probe paths                                    | L             | L      | Both served (A1); chart default documented                                                                                                                                                                                                                                                                             | S13.1               |
 
 ## 7. Verification architecture
 

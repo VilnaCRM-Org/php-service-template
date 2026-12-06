@@ -94,18 +94,20 @@ Repository sources read: `Dockerfile`, `docker-compose*.yml`, `infrastructure/do
 
 ### 4.3 Metrics
 
-| Option                                                                                               | Verdict                                                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. `promphp/prometheus_client_php` with the APCu adapter, `/metrics` on a separate internal listener | **Chosen.** `apcu` is already installed; FrankenPHP serves requests from one process, so APCu is shared across threads; pull model matches ServiceMonitor |
-| B. OTLP metrics to VictoriaMetrics                                                                   | Deferred: needs the OpenTelemetry extension or an exporter and a collector path; allowed by the strategy but not needed to meet FR-50                     |
-| C. Keep EMF                                                                                          | Rejected by the strategy (no AWS, no EMF)                                                                                                                 |
+| Option                                                                                               | Verdict                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A. `promphp/prometheus_client_php` with the APCu adapter, `/metrics` on a separate internal listener | **Chosen.** `apcu` is already installed; FrankenPHP serves requests from one process, so APCu is shared across threads; pull model matches ServiceMonitor. Worker pods (relay, consumer) do not share APCu with the HTTP pod, so each worker pod exposes its own `:9090/metrics` (architecture ADR-T7) |
+| B. OTLP metrics to VictoriaMetrics                                                                   | Deferred: needs the OpenTelemetry extension or an exporter and a collector path; allowed by the strategy but not needed to meet FR-50                                                                                                                                                                  |
+| C. Keep EMF                                                                                          | Rejected by the strategy (no AWS, no EMF)                                                                                                                                                                                                                                                              |
 
 ### 4.4 Logging
 
 `symfony/monolog-bundle` with `JsonFormatter` to `php://stdout`, a processor that adds
 `trace_id` and `span_id` from the W3C `traceparent` header (generated when absent), and a
 scrubbing processor for configured keys (user-service #471 asks for PII scrubbing). Caddy access
-logs switch to `format json` with the `traceparent` request header copied into a field.
+logs switch to `format json`; the access log records the trace id from the response `traceparent`
+header that PHP sets (so generated ids are logged too) and keeps the request `traceparent` header
+field for requests that send one.
 
 ## 5. Findings that change the plan
 
