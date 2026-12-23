@@ -22,3 +22,10 @@ when@test:
     test: true
     session:
       storage_factory_id: session.storage.factory.mock_file
+
+when@prod:
+  framework:
+    php_errors:
+      # Everything but deprecations, which no operator can act on: E_ALL without E_DEPRECATED and
+      # E_USER_DEPRECATED.
+      log: 8191

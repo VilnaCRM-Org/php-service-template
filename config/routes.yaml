@@ -1,0 +1,6 @@
+# The same answer as /api/health. The synthetic load of a canary (deploy/chart) may not use a path
+# below /api, and /ping never reaches PHP.
+readiness:
+  path: /healthz/ready
+  methods: GET
+  controller: App\Internal\HealthCheck\Application\Controller\HealthCheckController

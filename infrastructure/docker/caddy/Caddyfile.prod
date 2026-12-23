@@ -1,0 +1,77 @@
+# The server of the production image. The edge or the API gateway terminates TLS, so this is plain
+# HTTP on 8080, with the metrics on a port of their own.
+{
+    admin off
+    auto_https off
+    persist_config off
+    storage file_system /tmp/caddy
+    # Shorter than terminationGracePeriodSeconds minus the preStop delay of the chart.
+    grace_period 20s
+    metrics
+    frankenphp
+    log {
+        output stdout
+        format json
+    }
+}
+
+(access_log) {
+    log {
+        output stdout
+        # Caddy itself redacts Authorization, Cookie, Set-Cookie and Proxy-Authorization.
+        format filter {
+            wrap json
+            fields {
+                request>headers>Referer delete
+                request>headers>X-Api-Key delete
+                request>uri query {
+                    replace token REDACTED
+                    replace access_token REDACTED
+                    replace refresh_token REDACTED
+                    replace code REDACTED
+                    replace password REDACTED
+                    replace secret REDACTED
+                    replace api_key REDACTED
+                    replace phone REDACTED
+                    replace username REDACTED
+                    replace email REDACTED
+                }
+            }
+        }
+    }
+}
+
+:8080 {
+    import access_log
+
+    # Liveness. Never asks PHP, the database or Kafka.
+    @live path /ping /healthz
+    handle @live {
+        log_skip
+        respond "pong" 200
+    }
+
+    # Metrics are on :9090 only, which no route of the edge reaches.
+    handle /metrics {
+        log_skip
+        respond 404
+    }
+
+    # Readiness is /api/health, answered by the application.
+    handle {
+        # The application sets the header (TraceContextSubscriber).
+        log_append trace_id {http.response.header.X-Trace-Id}
+        root * /srv/app/public
+        encode zstd gzip
+        php_server
+    }
+}
+
+:9090 {
+    handle /metrics {
+        metrics
+    }
+    handle {
+        respond 404
+    }
+}

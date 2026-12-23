@@ -7,66 +7,42 @@ namespace App\Tests\Unit\Internal\HealthCheck\Application\EventSub;
 use App\Internal\HealthCheck\Application\EventSub\BrokerCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Tests\Unit\UnitTestCase;
-use Aws\CommandInterface;
-use Aws\Exception\AwsException;
-use Aws\Result;
-use Aws\Sqs\SqsClient;
 use PHPUnit\Framework\MockObject\MockObject;
+use VilnaCRM\MessengerKafka\Exception\BrokerUnavailable;
+use VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface;
 
 final class BrokerCheckSubscriberTest extends UnitTestCase
 {
-    private SqsClient|MockObject $sqsClient;
+    private MockObject $broker;
+
     private BrokerCheckSubscriber $subscriber;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->sqsClient = $this->createMock(SqsClient::class);
-        $this->subscriber = new BrokerCheckSubscriber($this->sqsClient);
+        $this->broker = $this->createMock(BrokerProbeInterface::class);
+        $this->subscriber = new BrokerCheckSubscriber($this->broker);
     }
 
-    public function testOnHealthCheckCreatesQueue(): void
+    public function testOnHealthCheckAsksTheBroker(): void
     {
-        $result = new Result(
-            ['QueueUrl' => 'http://example.com/queue/health-check-queue']
-        );
+        $this->broker->expects($this->once())->method('check');
 
-        $this->sqsClient->expects($this->once())
-            ->method('__call')
-            ->with($this->equalTo(
-                'createQueue'
-            ), $this->equalTo([['QueueName' => 'health-check-queue']]))
-            ->willReturn($result);
-
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $this->subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
-    public function testOnHealthCheckHandlesQueueAlreadyExistsException(): void
+    public function testOnHealthCheckFailsWhenTheBrokerIsAway(): void
     {
-        $command = $this->createMock(CommandInterface::class);
+        $this->broker->method('check')
+            ->willThrowException(
+                new BrokerUnavailable('Kafka is not available')
+            );
 
-        $this->sqsClient->expects($this->once())
-            ->method('__call')
-            ->with($this->equalTo(
-                'createQueue'
-            ), $this->equalTo([['QueueName' => 'health-check-queue']]))
-            ->willThrowException(new AwsException(
-                'Queue already exists',
-                $command,
-                [
-                    'code' => 'QueueAlreadyExists',
-                ]
-            ));
+        $this->expectException(BrokerUnavailable::class);
+        $this->expectExceptionMessage('Kafka is not available');
 
-        try {
-            $event = new HealthCheckEvent();
-            $this->subscriber->onHealthCheck($event);
-        } catch (AwsException $e) {
-            $this->assertEquals('Queue already exists', $e->getMessage());
-            $this->assertEquals('QueueAlreadyExists', $e->getAwsErrorCode());
-        }
+        $this->subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
     public function testGetSubscribedEvents(): void

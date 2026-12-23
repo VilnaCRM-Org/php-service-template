@@ -1,0 +1,29 @@
+# The metrics sidecar of a worker pod (deploy/chart). The worker process writes a snapshot in the
+# Prometheus text format, and this server only hands it out: a worker that is blocked on the broker
+# still answers a scrape, and the age of the snapshot shows that it is blocked.
+{
+    admin off
+    auto_https off
+    persist_config off
+    storage file_system /tmp/caddy
+    grace_period 5s
+    log {
+        output stdout
+        format json
+    }
+}
+
+:9090 {
+    handle /ping {
+        respond "pong" 200
+    }
+    handle /metrics {
+        root * /tmp/metrics
+        rewrite * /metrics.prom
+        header Content-Type "text/plain; version=0.0.4; charset=utf-8"
+        file_server
+    }
+    handle {
+        respond 404
+    }
+}

@@ -1,0 +1,28 @@
+# One JSON object per line on stderr, which the log collector of the cluster reads. Other environments
+# keep the logger of the framework.
+parameters:
+  # `info` adds a line per request with the whole URL, and a query can hold a token. Caddy logs each
+  # request already, with such parameters replaced.
+  env(LOG_LEVEL): notice
+
+when@prod:
+  services:
+    app.log_formatter:
+      class: Monolog\Formatter\JsonFormatter
+      calls:
+        - includeStacktraces: [true]
+
+    app.log_handler:
+      class: Monolog\Handler\StreamHandler
+      arguments: ['php://stderr', '%env(LOG_LEVEL)%']
+      calls:
+        - setFormatter: ['@app.log_formatter']
+
+    logger:
+      class: Monolog\Logger
+      public: true
+      arguments:
+        - app
+        - ['@app.log_handler']
+        # Monolog runs them from first to last.
+        - ['@App\Shared\Infrastructure\Observability\TraceIdProcessor', '@App\Shared\Infrastructure\Observability\ScrubbingProcessor']

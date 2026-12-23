@@ -1,0 +1,141 @@
+# Publishes the image and the chart of the service (S13.4; docs/deployment.md, "Publish").
+#
+# The build for amd64 and arm64, the SBOM, the provenance, the signatures and the push by digest are
+# the org workflow `service-publish.yml` of bootstrap-infrastructure, pinned by a full commit SHA.
+# This file adds the tests that must pass first and a check of the digest that was published. There
+# is no promote workflow here: `release.yaml` is written by the org `release-pr.yml`, and prod is
+# moved by the org `promote.yml`.
+#
+# The repository variable SERVICE_PUBLISH_ENABLED is the switch. With any other value than `true`
+# every job is skipped, not failed. A service made from this template turns it on when its
+# environment `publish` has the cosign key.
+name: publish
+
+on:
+  push:
+    branches: [main]
+    # The release PR changes only this file; building again from it would publish a new digest for
+    # every promotion.
+    paths-ignore:
+      - deploy/chart/release.yaml
+
+permissions: {}
+
+# Never cancel a publish on main: a run that ends after the push leaves a digest without a signature.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # deploy/verify.yaml names the target (S13.7). Nothing is built when it fails.
+  quality:
+    name: Quality target
+    if: ${{ vars.SERVICE_PUBLISH_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the application
+        run: make start
+
+      - name: Run the declared target
+        run: make "$(scripts/ci/check-verify.sh --print-target)"
+
+  publish:
+    name: Build, sign and push
+    needs: quality
+    if: ${{ vars.SERVICE_PUBLISH_ENABLED == 'true' }}
+    # A called workflow cannot exceed the permissions of its caller.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@39155cc08fe2907624a978597ceff3ed65ebf4a8 # v0.53.0
+    with:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+      chart: deploy/chart
+    # The key exists only in this repository's environment `publish`, which admits only `main`. Never
+    # create these two as repository or organisation secrets: a workflow of any branch could read
+    # them. Both lines stay, because GitHub gives a called workflow an environment secret only if the
+    # caller names it.
+    secrets:
+      COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+
+  smoke:
+    name: Check the digest (${{ matrix.platform }})
+    needs: publish
+    if: ${{ vars.SERVICE_PUBLISH_ENABLED == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            cosign: cosign-linux-amd64
+            cosign-sha256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            cosign: ''
+            cosign-sha256: ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ${{ needs.publish.outputs.image }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
+      # Same pin as the org workflow (platform/versions.yaml, tools.cosign).
+      COSIGN_VERSION: 3.1.6
+      # The keyless certificate names the reusable workflow at the SHA pinned above.
+      SIGNER_REF: 39155cc08fe2907624a978597ceff3ed65ebf4a8
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::publish returned no digest"; exit 1; }
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # The signature covers the index, so one platform verifies it for both.
+      - name: Verify the keyless signature of the digest
+        if: matrix.cosign != ''
+        env:
+          COSIGN_FILE: ${{ matrix.cosign }}
+          COSIGN_SHA256: ${{ matrix.cosign-sha256 }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 \
+            --output "$RUNNER_TEMP/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/${COSIGN_FILE}"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum --check --strict -
+          chmod 0755 "$RUNNER_TEMP/cosign"
+          "$RUNNER_TEMP/cosign" verify \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@${SIGNER_REF}" \
+            --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push \
+            "${IMAGE}@${DIGEST}" > /dev/null
+
+      - name: Check the published bytes
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          docker pull --platform "$PLATFORM" "${IMAGE}@${DIGEST}"
+          scripts/ci/check-image.sh "${IMAGE}@${DIGEST}"

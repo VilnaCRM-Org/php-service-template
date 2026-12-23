@@ -5,28 +5,16 @@ declare(strict_types=1);
 namespace App\Internal\HealthCheck\Application\EventSub;
 
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
-use Aws\Sqs\SqsClient;
+use VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface;
 
 final class BrokerCheckSubscriber extends BaseHealthCheckSubscriber
 {
-    private SqsClient $sqsClient;
-    private string $queueName;
-
-    public function __construct(
-        SqsClient $sqsClient,
-        string $queueName = 'health-check-queue'
-    ) {
-        $this->sqsClient = $sqsClient;
-        $this->queueName = $queueName;
+    public function __construct(private readonly BrokerProbeInterface $broker)
+    {
     }
 
-    public function onHealthCheck(HealthCheckEvent $event): void
+    public function onHealthCheck(HealthCheckEvent $healthCheckEvent): void
     {
-        $this->createQueue($this->queueName);
-    }
-
-    private function createQueue(string $queueName): void
-    {
-        $this->sqsClient->createQueue(['QueueName' => $queueName]);
+        $this->broker->check();
     }
 }

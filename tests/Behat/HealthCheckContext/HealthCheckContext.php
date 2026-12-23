@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat\HealthCheckContext;
 
-use Aws\Sqs\SqsClient;
 use Behat\Behat\Context\Context;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Configuration;
@@ -18,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Contracts\Cache\CacheInterface;
+use VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface;
 
 final class HealthCheckContext extends KernelTestCase implements Context
 {
@@ -109,9 +109,9 @@ final class HealthCheckContext extends KernelTestCase implements Context
      */
     public function theMessageBrokerIsNotAvailable(): void
     {
-        $sqsClientMock = $this->createMock(SqsClient::class);
+        $brokerMock = $this->createMock(BrokerProbeInterface::class);
 
-        $sqsClientMock->method('__call')
+        $brokerMock->method('check')
             ->willThrowException(
                 new \Exception(
                     'Message broker is not available'
@@ -121,6 +121,6 @@ final class HealthCheckContext extends KernelTestCase implements Context
         $container = $this->kernelInterface
             ->getContainer()
             ->get('test.service_container');
-        $container->set(SqsClient::class, $sqsClientMock);
+        $container->set(BrokerProbeInterface::class, $brokerMock);
     }
 }

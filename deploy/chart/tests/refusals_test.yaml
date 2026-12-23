@@ -1,0 +1,47 @@
+suite: refused values
+templates: [templates/all.yaml]
+values: [../values-prod.yaml]
+set:
+  vilna-service.image.digest: sha256:abababababababababababababababababababababababababababababababab
+release: { name: php-service-template, namespace: php-service-template }
+tests:
+  - it: refuses an unreleased chart, which has no image digest
+    set: { vilna-service.image.digest: null }
+    asserts:
+      - failedTemplate: { errorPattern: digest }
+
+  - it: refuses a credential in the ConfigMap
+    set: { vilna-service.config.KAFKA_SASL_PASSWORD: x }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_SASL_PASSWORD }
+
+  - it: refuses the address of the database in the ConfigMap
+    set: { vilna-service.config.DB_URL: 'postgresql://a:b@c/d' }
+    asserts:
+      - failedTemplate: { errorPattern: DB_URL }
+
+  - it: refuses Kafka without TLS
+    set: { vilna-service.config.KAFKA_SECURITY_PROTOCOL: sasl_plaintext }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_SECURITY_PROTOCOL }
+
+  - it: refuses the switch that allows Kafka without TLS
+    set: { vilna-service.config.KAFKA_REQUIRE_ENCRYPTION: 'false' }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_REQUIRE_ENCRYPTION }
+
+  - it: refuses a migration through the pooler
+    set: { database.migrationHost: pg-pooler.databases.svc.cluster.local }
+    asserts:
+      - failedTemplate: { errorPattern: migrationHost }
+
+  - it: refuses a mark that is deleted before the last redelivery
+    set: { purge.keepDays: 1 }
+    asserts:
+      - failedTemplate: { errorPattern: keepDays }
+
+  - it: refuses a canary that nobody measures
+    set:
+      vilna-service.canary.steps: [{ setWeight: 50 }, { pause: { duration: 5m } }]
+    asserts:
+      - failedTemplate: { errorPattern: promoted unmeasured }

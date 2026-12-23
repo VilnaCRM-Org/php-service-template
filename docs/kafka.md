@@ -1,0 +1,113 @@
+# Kafka
+
+`packages/messenger-kafka` is the Kafka transport that the PHP services share. The
+[README of the package](../packages/messenger-kafka/README.md) describes how to configure and use it;
+this page describes how the template uses it and how to run it.
+
+## Envelope
+
+The record is the one that the Rust services write and read
+(`packages/messenger-kafka/resources/event-envelope.schema.json`):
+
+```json
+{
+  "id": "01936f0e-7b1c-7c7e-8d55-3f4c5f1b2a90",
+  "type": "order.created",
+  "occurredAt": "2026-12-24T10:15:30Z",
+  "data": { "orderId": "…" }
+}
+```
+
+The key is the id of the aggregate, which keeps its events in order. A payload has at most 65536 bytes
+and no member whose name contains `email`, `token`, `password` or `secret`: other services ask the owner
+of the data. The headers `x-event-id`, `x-event-type`, `x-attempts` and `x-original-topic` carry what a
+retry needs, and a dead letter also has `x-error-class` and `x-error-message`.
+
+## Publish an event
+
+1. Let the domain event implement `App\Shared\Domain\Bus\Event\PublishedEventInterface` and give it a
+   UUID v7 from `EventIdFactoryInterface`.
+2. Name its topic in `app.event_topics` (`config/services.yaml`).
+3. Publish it on the `EventBusInterface` **inside the database transaction** of the change. Outside of one
+   it is refused, because a crash could then lose the event.
+
+## Outbox
+
+`messenger-kafka:outbox:relay` sends the stored events. Several relays may run: each claims a batch for
+30 seconds, and the events of one key stay in order. A crash after the send repeats the event with the
+same id, so a consumer must be idempotent.
+
+Alert `OutboxNotPublished`: the relay does not run, or Kafka refuses it. Look at the logs of the pod
+`…-relay` and at `outbox_publish_failures_total`. No event is lost meanwhile.
+
+## Consumer
+
+`messenger:consume integration_events` reads the topic. A handler implements `InboundEventHandlerInterface`.
+Its database changes and the mark "processed" are one transaction, so a second delivery does nothing. An
+effect outside the database, such as a mail, can still happen twice after a crash.
+
+The offset is committed after the handler. Autoscaling is off: more pods than partitions do nothing.
+
+Alert `ConsumerNotPolling`: the pod hangs or cannot reach Kafka; the liveness probe restarts it after
+`maxSilenceSeconds`.
+
+## Dead letters
+
+A failure is tried again through `<topic>.retry` after a minute, three times in total. Then, or at once when the record
+can never work, it is stored:
+
+- in `<topic>.dlq`, when the topic is ours,
+- in the table `kafka_dead_letters`, when it is the topic of another service, because only the owner may
+  write there (`dead_letter: database`).
+
+Alert `MessagesFail`: read `x-error-class`. `transient` can be sent again as soon as the cause is gone;
+`permanent` needs a fix first; `invalid` is a bug of the producer. The error text is cleaned of addresses and
+credentials.
+
+## Topics
+
+`deploy/kafka/topics.yaml` declares the topics that this service owns; the platform creates them. The
+application never does: `auto_setup` is refused, and `scripts/ci/check-kafka-config.sh` keeps it out of
+the configuration. Every topic has a `.retry` topic with the same number of partitions and a `.dlq` topic.
+
+## Settings
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `KAFKA_BOOTSTRAP_SERVERS` | required | Broker addresses |
+| `KAFKA_CLIENT_ID` | required | Name of the client in Kafka |
+| `KAFKA_SECURITY_PROTOCOL` | `plaintext` | `sasl_ssl` in the cluster. Production refuses a protocol without TLS |
+| `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` | `SCRAM-SHA-512` | Login |
+| `KAFKA_CA_FILE` | system CAs | CA of the brokers |
+| `KAFKA_DELIVERY_TIMEOUT_MS` | `5000` | How long one record may take |
+| `KAFKA_CONSUMER_GROUP` | `php-service-template` | Consumer group, also the name in the processed marks |
+| `CONSUMER_MAX_ATTEMPTS`, `KAFKA_RETRY_DELAY_MS` | `3`, `60000` | Attempts in total, and the pause between them |
+| `OUTBOX_BATCH_SIZE`, `OUTBOX_POLL_INTERVAL_MS`, `OUTBOX_LEASE_MS` | `100`, `500`, `30000` | The relay |
+| `WORKER_METRICS_FILE`, `WORKER_HEARTBEAT_FILE` | off | Files that the metrics sidecar and the probe read |
+
+`KAFKA_REQUIRE_ENCRYPTION=false` exists for the load-test stack only; the chart refuses it.
+
+## Tests
+
+```bash
+make package-tests
+```
+
+It runs the package against a real Kafka, PostgreSQL and PgBouncer in Docker Compose.
+
+## Releases
+
+The package has its own version, in its `CHANGELOG.md`. `public-api.txt` lists what a service may rely
+on. After a change of it, run `make package-api`; `make check-package` fails when a change breaks a
+service and the version does not say so.
+
+To release: set the version in the changelog and in `composer.json`, merge, and tag the merge commit
+`messenger-kafka/v<version>`. `package-release.yml` checks it and pushes the package with its history to
+the split repository `VilnaCRM-Org/php-messenger-kafka`, from which the services install it.
+
+Nothing was released yet. The owner first:
+
+1. creates the public repository `VilnaCRM-Org/php-messenger-kafka`,
+2. adds a deploy key with write access to it,
+3. creates the environment `package-release` here, for tags `messenger-kafka/v*` only, with the private
+   key as the secret `PACKAGE_SPLIT_DEPLOY_KEY`.

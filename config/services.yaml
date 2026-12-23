@@ -4,6 +4,11 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+  # Event names and the topics that other services read them from, for example
+  # `order.created: 'core.events.v1'`. These events go through the outbox.
+  app.event_topics: {}
+  # Defaults for an environment that sets nothing; the production image has no .env file.
+  env(CACHE_DSN): ''
 
 services:
   # default configuration for services in *this* file
@@ -34,14 +39,28 @@ services:
     arguments: ['@App\Shared\Infrastructure\Bus\MessageBusFactory', !tagged app.event_subscriber]
     lazy: true
 
-  Aws\Sqs\SqsClient:
+  App\Shared\Infrastructure\Outbox\EventTopics:
+    arguments: ['%app.event_topics%']
+
+  App\Shared\Infrastructure\Outbox\OutboxEventBus:
     arguments:
-      - version: '%env(AWS_SQS_VERSION)%'
-        region: '%env(AWS_SQS_REGION)%'
-        endpoint: '%env(AWS_SQS_ENDPOINT_BASE)%:%env(LOCALSTACK_PORT)%'
-        credentials:
-          key: '%env(AWS_SQS_KEY)%'
-          secret: '%env(AWS_SQS_SECRET)%'
+      $subscribers: '@App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus'
+
+  App\Shared\Domain\Bus\Event\EventBusInterface: '@App\Shared\Infrastructure\Outbox\OutboxEventBus'
+
+  App\Shared\Infrastructure\Cache\CacheAdapterFactory:
+    arguments:
+      $dsn: '%env(CACHE_DSN)%'
+      $directory: '%kernel.cache_dir%/pools/app'
+
+  # The adapter of the pool `cache.app` (config/packages/cache.yaml).
+  app.cache.adapter:
+    class: Symfony\Component\Cache\Adapter\AdapterInterface
+    abstract: true
+    factory: ['@App\Shared\Infrastructure\Cache\CacheAdapterFactory', 'create']
+    arguments: ['', 0]
+    tags:
+      - { name: cache.pool, clearer: cache.default_clearer }
 
   App\Shared\Application\OpenApi\OpenApiFactory:
     decorates: 'api_platform.openapi.factory'

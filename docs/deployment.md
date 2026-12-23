@@ -1,0 +1,122 @@
+# Deployment
+
+A service made from this template runs on the k3s platform of
+[bootstrap-infrastructure](https://github.com/VilnaCRM-Org/bootstrap-infrastructure). Argo CD delivers
+it from git; nothing here talks to a cluster. The working model is the website; its rules are in
+`docs/service-release.md` and `docs/platform-tenancy.md` of bootstrap-infrastructure.
+
+## Image
+
+`infrastructure/docker/Dockerfile` builds the production image for amd64 and arm64: FrankenPHP with
+the compiled application and no Composer, compiler, test or `.env` file.
+
+| Port | Path | Answer |
+| --- | --- | --- |
+| 8080 | `/ping` | Startup and liveness: the server answers itself, without PHP |
+| 8080 | `/api/health`, `/healthz/ready` | Readiness: 204 when the database, the cache and Kafka answer |
+| 8080 | everything else | The application |
+| 9090 | `/metrics` | Prometheus metrics of the server; port 8080 has none |
+
+It runs as user 10001 with a read-only root; only `/tmp` is writable. Logs are JSON lines on stdout. An
+application line has `trace_id`, taken from the `traceparent` header of the request or made new, and
+the answer carries it in `X-Trace-Id`. Tokens, passwords and addresses of people are removed.
+
+`make check-image` builds the image and checks all of this under the restrictions of the cluster.
+`make scan-image` fails on a critical vulnerability or a secret in it.
+
+### Settings
+
+| Variable | Meaning |
+| --- | --- |
+| `APP_SECRET` | Secret of Symfony |
+| `DB_URL`, `DB_VERSION` | PostgreSQL address with the password, and its major version |
+| `CACHE_DSN` | Valkey address with the password; empty: each pod caches in `/tmp` |
+| `LOG_LEVEL` | Default `notice`. `info` logs whole URLs |
+| `MESSENGER_TRANSPORT_DSN` | `kafka://default` |
+| `KAFKA_*`, `OUTBOX_*`, `CONSUMER_*`, `WORKER_*` | [Kafka](kafka.md#settings) |
+
+## Chart
+
+`deploy/chart` is thin. The library chart `vilna-service` renders the Rollout with its canary and
+analysis, the Services, the route, the monitors and the ConfigMap. This chart adds only what the
+library cannot do yet:
+
+| Template | Adds | Goes away when |
+| --- | --- | --- |
+| `_helpers.tpl` | Credentials from Secrets and the CA of Kafka on the web pods | S7.6 |
+| `workers.yaml`, `worker-metrics.yaml` | The outbox relay and the consumer, with their metrics | S7.5 |
+| `migrate.yaml` | The migration Job | S7.5 |
+| `purge.yaml` | The daily purge of the outbox and of processed marks | S7.5 |
+
+`scripts/ci/check-chart-thin.sh` refuses any other template or kind. `make test-chart` runs the chart
+tests, renders every environment and applies the admission rules of the platform; `CHART_ADMISSION_CHECKER`
+names `scripts/platform_chart_admission.py` in a checkout of bootstrap-infrastructure.
+
+What the chart expects in its namespace. It holds no value of any of them:
+
+| Name | Keys | Made by |
+| --- | --- | --- |
+| Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
+| Secret `php-service-template-db` | `username`, `password` | Replicated from the namespace `databases` |
+| Secret `kafka-user-php-service-template` | `password` | The Kafka add-on |
+| ConfigMap `kafka-ca` | `ca.crt` | Replicated by the platform |
+
+The database password must have only letters and digits, because Kubernetes puts it into a URL.
+
+`release.yaml` is written only by the release App. Its zeros mean that nothing is released.
+
+## Migrations
+
+The Job runs before the new pods, on the primary and not through the pooler. The pods of the previous
+release still run then, so a migration may only **add**:
+
+1. Expand: add a table, or a column that is nullable or has a default. Release.
+2. Change the code. Release.
+3. Contract: remove the old part in a migration of its own, in a change that leaves `src/` alone, with
+   the comment `// Contract phase: <the release that stopped using it>`.
+
+`scripts/ci/check-migrations.sh` enforces it. A failed migration stops the sync and the previous
+release keeps running. There is no automatic down migration: a rollback moves the image, and because
+the schema only grew, the older code still works.
+
+## Publish
+
+`publish.yml` runs on `main` when the repository variable `SERVICE_PUBLISH_ENABLED` is `true`:
+
+1. `quality`: the make target that `deploy/verify.yaml` names,
+2. `publish`: the org workflow builds both architectures, signs and pushes by digest,
+3. `smoke`: the signature is verified and `check-image.sh` runs on the published bytes of each
+   architecture.
+
+The org workflows `release-pr.yml` and `promote.yml` do the rest; this repository has no promote
+workflow.
+
+## Verification
+
+`deploy/verify.yaml` declares how the service is tested: the make target before a publish, the paths
+that a deployed release must answer, and the suites that can run against a deployed host.
+`scripts/ci/check-verify.sh` fails without the declaration, or when `publish.yml` does not run it.
+
+The org workflow `deployed-verify.yml` (S37.3), which will read the declaration after a deploy, does not
+exist yet. Until then the canary analysis is the only check on a deployed release.
+
+## Other files in `deploy/`
+
+| File | For |
+| --- | --- |
+| `kafka/topics.yaml` | The topics that this service owns ([Kafka](kafka.md#topics)) |
+| `routes/<service>.json` | The routes of the service in the API gateway |
+| `flags/<env>.yaml` | Feature flags of GO Feature Flag |
+| `Tiltfile` | The local cluster |
+
+## Start a service from the template
+
+1. Replace `php-service-template` and `php_service_template` in `deploy/`, `config/packages/` and
+   `docker-compose*.yml` with the name of the repository; the chart must have that name too.
+2. Name the topic prefix and the topics in `deploy/kafka/topics.yaml` and `config/packages/messenger.yaml`.
+3. Set the database name and the host names of the route in `deploy/chart/values*.yaml`.
+4. Run `make check-deploy` and `make test-chart`.
+5. The owner registers the service in the catalog of bootstrap-infrastructure, seals the Secrets, adds
+   the cosign key to the environment `publish` and sets `SERVICE_PUBLISH_ENABLED`.
+
+`.templatesyncignore` lists the files that a template sync leaves to the service.

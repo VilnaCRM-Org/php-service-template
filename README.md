@@ -43,7 +43,7 @@ Install the latest [Docker Engine](https://docs.docker.com/engine/install/) and 
 make start
 ```
 
-The development override starts FrankenPHP, PostgreSQL, LocalStack, and Structurizr. Useful entry points:
+The development override starts FrankenPHP, PostgreSQL, Kafka, and Structurizr. Useful entry points:
 
 - REST API docs: <https://localhost/api/docs>
 - GraphQL endpoint: <https://localhost/api/graphql>
@@ -148,16 +148,20 @@ Two sync approaches are documented here:
 
 The `user-service` repository is one of the consumers kept aligned with this template.
 
-## Load testing in AWS
+## Deployment and Kafka
 
-The repository includes an AWS-oriented K6 workflow for cloud-based performance runs. Use:
+A service made from this template deploys to the VilnaCRM k3s platform and shares the Kafka transport in
+[`packages/messenger-kafka`](packages/messenger-kafka/README.md):
+
+- [Deployment](docs/deployment.md): image, chart, migrations, publishing, first steps for a new service
+- [Kafka](docs/kafka.md): event envelope, outbox, consumers, dead letters, alerts, package releases
 
 ```bash
-make aws-load-tests
-make aws-load-tests-cleanup
+make check-deploy
+make test-chart
+make check-image
+make package-tests
 ```
-
-These scripts provision temporary infrastructure, execute the configured scenarios, and upload results to S3. Clean up after every run to avoid unnecessary charges.
 
 ## Documentation
 

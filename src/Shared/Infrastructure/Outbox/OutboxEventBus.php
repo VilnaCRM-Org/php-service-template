@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Shared\Infrastructure\Outbox;
+
+use App\Shared\Domain\Bus\Event\DomainEvent;
+use App\Shared\Domain\Bus\Event\EventBusInterface;
+use App\Shared\Infrastructure\Bus\Event\EventNotRegisteredException;
+use VilnaCRM\MessengerKafka\Outbox\OutboxWriter;
+
+/**
+ * Stores each event that has a topic in the outbox, in the transaction of the
+ * caller, and then tells the subscribers inside this service. The relay
+ * publishes the stored events to Kafka.
+ */
+final readonly class OutboxEventBus implements EventBusInterface
+{
+    public function __construct(
+        private EventBusInterface $subscribers,
+        private OutboxWriter $outbox,
+        private EventTopics $topics
+    ) {
+    }
+
+    public function publish(DomainEvent ...$events): void
+    {
+        array_walk($events, $this->publishOne(...));
+    }
+
+    private function publishOne(DomainEvent $event): void
+    {
+        $outbound = $this->topics->outbound($event);
+        $this->outbox->store(...$outbound);
+
+        try {
+            $this->subscribers->publish($event);
+        } catch (EventNotRegisteredException $exception) {
+            // An event for other services needs no subscriber in this one.
+            match ($outbound) {
+                [] => throw $exception,
+                default => null,
+            };
+        }
+    }
+}

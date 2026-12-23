@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vilnacrm:event-envelope:v1",
+  "title": "VilnaCRM event envelope",
+  "description": "The value of every Kafka record, as the Rust services write it. A consumer accepts members that it does not know.",
+  "type": "object",
+  "required": ["id", "type", "occurredAt", "data"],
+  "properties": {
+    "id": {
+      "description": "UUID v7 of the event; in a notification UUID v5 of '<event id>|<type>'.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "userId": {
+      "description": "Only in a notification: the user whom it is for.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "data": { "type": "object" }
+  }
+}

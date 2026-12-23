@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- `make package-tests` runs it from the repository root. Alone, the package uses its own vendor. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/9.6/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         failOnRisky="true"
+         failOnWarning="true"
+         failOnSkipped="true"
+>
+    <php>
+        <ini name="error_reporting" value="-1"/>
+        <env name="KAFKA_BOOTSTRAP_SERVERS" value="kafka:9092"/>
+        <!-- The user of the development stack (.env.test). -->
+        <env name="DB_USER" value="app"/>
+        <env name="DB_PASSWORD" value="!ChangeMe!"/>
+        <env name="PACKAGE_TEST_DB_HOST" value="database"/>
+        <env name="PACKAGE_TEST_POOLER_HOST" value="pgbouncer"/>
+    </php>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
+    </testsuites>
+    <coverage processUncoveredFiles="true">
+        <include>
+            <directory suffix=".php">src</directory>
+        </include>
+    </coverage>
+</phpunit>

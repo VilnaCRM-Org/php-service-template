@@ -1,0 +1,172 @@
+# Values shared by both environments. The keys below `vilna-service` are documented in
+# bootstrap-infrastructure docs/vilna-service-chart.md, the others in docs/deployment.md.
+#
+# The Secrets and the ConfigMap that are named here come from the platform or from
+# deploy/chart/sealed/<env>/; this chart holds no value of any of them.
+
+# Secret with one random string, for Symfony.
+appSecret:
+  secret: php-service-template-app
+  key: app-secret
+
+# `host` is the pooler, `migrationHost` the primary itself. The Secret has `username` and `password`.
+database:
+  host: ''
+  migrationHost: ''
+  port: 5432
+  name: template
+  credentialsSecret: php-service-template-db
+
+# The Secret has `password`; the user is KAFKA_SASL_USERNAME below. The ConfigMap has `ca.crt`.
+kafka:
+  credentialsSecret: kafka-user-php-service-template
+  caConfigMap: kafka-ca
+
+# Without a Secret each pod caches in its own /tmp.
+cache:
+  secret: ''
+  key: dsn
+
+migration:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  resources: &small
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      memory: 192Mi
+
+purge:
+  schedule: 17 3 * * *
+  # Longer than a record stays in a retry topic is not needed; a week is the rule of the services.
+  keepDays: 7
+  resources: *small
+
+metricsSidecar:
+  resources:
+    requests:
+      cpu: 5m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# maxSilenceSeconds must be longer than the slowest handler: a worker does not poll meanwhile.
+workers:
+  relay:
+    replicas: 1
+    command: [php, bin/console, 'messenger-kafka:outbox:relay']
+    maxSilenceSeconds: 120
+    # The lease of a batch.
+    terminationGracePeriodSeconds: 40
+    resources: *small
+  consumer:
+    replicas: 1
+    # It ends after an hour and starts again, so that no leak lives long.
+    command: [php, bin/console, 'messenger:consume', integration_events, --time-limit=3600, --memory-limit=112M]
+    maxSilenceSeconds: 300
+    terminationGracePeriodSeconds: 60
+    resources: *small
+
+vilna-service:
+  name: php-service-template
+  image:
+    # No digest here on purpose: a render without one fails, so an unreleased chart cannot run.
+    repository: ghcr.io/vilnacrm-org/php-service-template
+  ports:
+    - name: http
+      port: 8080
+      containerPort: 8080
+      protocol: TCP
+  metrics:
+    enabled: true
+    name: metrics
+    port: 9090
+    path: /metrics
+    serviceMonitor:
+      enabled: true
+  # Startup and liveness never leave the server; readiness asks the database, the cache and Kafka.
+  probes:
+    startup:
+      path: /ping
+    liveness:
+      path: /ping
+    readiness:
+      path: /api/health
+      # Longer than the 2 seconds that the service gives Kafka.
+      timeoutSeconds: 4
+      periodSeconds: 10
+  # The Caddyfile has a grace period of 20 seconds.
+  lifecycle:
+    preStop:
+      seconds: 10
+  drainSeconds: 20
+  terminationGracePeriodSeconds: 45
+  canary:
+    trafficRouting:
+      enabled: true
+  analysis:
+    enabled: true
+    minRequestRate: 0.5
+  syntheticLoad:
+    enabled: true
+    # It answers like /api/health: the library refuses paths below /api, and /ping never reaches PHP.
+    paths: [/healthz/ready]
+  # The platform NetworkPolicies select the pods by these classes.
+  egress:
+    classes: [databases, kafka]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  httpRoute:
+    enabled: true
+    parentRefs:
+      - name: edge
+        namespace: edge
+    rules:
+      - port: http
+  # Public settings only: the schema refuses a name that looks like a credential.
+  config:
+    APP_ENV: prod
+    DB_VERSION: '19'
+    KAFKA_CLIENT_ID: php-service-template
+    KAFKA_CONSUMER_GROUP: php-service-template
+    KAFKA_SECURITY_PROTOCOL: sasl_ssl
+    KAFKA_SASL_MECHANISM: SCRAM-SHA-512
+    KAFKA_SASL_USERNAME: php-service-template
+    MESSENGER_TRANSPORT_DSN: kafka://default
+  prometheusRule:
+    enabled: true
+    rules:
+      - alert: OutboxNotPublished
+        # The relay reports the age, so its silence counts too.
+        expr: >-
+          max(php_service_template_outbox_oldest_age_seconds) > 300
+          or absent(php_service_template_outbox_oldest_age_seconds)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Events wait in the outbox for more than five minutes, or the relay does not run.
+          runbook_url: https://github.com/VilnaCRM-Org/php-service-template/blob/main/docs/kafka.md#outbox
+      - alert: ConsumerNotPolling
+        # The relay writes the same metric for its own heartbeat.
+        expr: >-
+          time() - max(php_service_template_consumer_last_poll_timestamp_seconds{pod=~".+-consumer-.+"}) > 600
+          or absent(php_service_template_consumer_last_poll_timestamp_seconds{pod=~".+-consumer-.+"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: No consumer asked Kafka for a record in ten minutes.
+          runbook_url: https://github.com/VilnaCRM-Org/php-service-template/blob/main/docs/kafka.md#consumer
+      - alert: MessagesFail
+        expr: sum(increase(php_service_template_consumer_messages_failed_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A message failed; it is in the retry topic or a dead letter.
+          runbook_url: https://github.com/VilnaCRM-Org/php-service-template/blob/main/docs/kafka.md#dead-letters

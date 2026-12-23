@@ -1,0 +1,67 @@
+# What a deploy relies on, on every pull request (docs/deployment.md):
+#   contract   the thin chart, migrations, Kafka topics, the verify declaration, no AWS, the package
+#   image      the production image for amd64 and arm64, each on its own kind of runner
+name: deploy checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Contract and transport
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The base commit and the tags of the package.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the deploy files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: make check-deploy base_ref="$BASE_SHA"
+
+      - name: Start the application
+        run: make start
+
+      - name: Check the package
+        run: make check-package
+
+      - name: Test the package against Kafka, PostgreSQL and PgBouncer
+        run: make package-tests
+
+  # An extension that does not build on arm64 fails here, before it can block a release (S24.4).
+  image:
+    name: Image (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and check the image
+        run: make check-image
+
+      - name: Scan the image
+        run: make scan-image

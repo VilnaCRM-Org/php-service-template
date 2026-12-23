@@ -20,8 +20,13 @@
     root * /srv/app/public
     encode zstd gzip
 
+    # Only in development; the production image has no Mercure. Version 8 is the behaviour that this
+    # hub always had.
     mercure {
-        transport_url {$MERCURE_TRANSPORT_URL:bolt:///data/mercure.db}
+        protocol_version_compatibility 8
+        transport bolt {
+            path /data/mercure.db
+        }
         publisher_jwt {env.MERCURE_PUBLISHER_JWT_KEY} {env.MERCURE_PUBLISHER_JWT_ALG}
         subscriber_jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} {env.MERCURE_SUBSCRIBER_JWT_ALG}
         anonymous

@@ -55,6 +55,11 @@ components:
       type: object
       description: ''
       deprecated: false
+      properties:
+        name:
+          type: string
+        description:
+          type: string
     HealthCheck:
       type: object
       description: ''

@@ -30,3 +30,15 @@ updates:
       prefix: 'feat'
       prefix-development: 'chore'
       include: 'scope'
+
+  # The pinned base image of the production image.
+  - package-ecosystem: 'docker'
+    directory: '/infrastructure/docker'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 5
+    reviewers:
+      - 'Kravalg'
+    commit-message:
+      prefix: 'build'
+      include: 'scope'

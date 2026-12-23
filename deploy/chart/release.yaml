@@ -1,0 +1,10 @@
+# Written only by release-pr.yml of bootstrap-infrastructure. Do not edit.
+# These zeros mean that nothing was released: no image and no chart has them, so nothing can run.
+schemaVersion: 1
+service: php-service-template
+source-sha: "0000000000000000000000000000000000000000"
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+chart:
+  version: "0.1.0"
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

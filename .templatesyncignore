@@ -1,0 +1,21 @@
+# What a service owns: the template sync does not overwrite these files. `Chart.yaml` and `Chart.lock`
+# are not here, so that a service follows the version of the library chart.
+.templatesyncignore
+README.md
+CHANGELOG.md
+.github/openapi-spec/
+.github/graphql-spec/
+deploy/chart/release.yaml
+deploy/chart/values.yaml
+deploy/chart/values-test.yaml
+deploy/chart/values-prod.yaml
+deploy/chart/values-local.yaml
+deploy/flags/
+deploy/kafka/
+deploy/routes/
+deploy/verify.yaml
+migrations/
+specs/
+src/CompanySubdomain/
+tests/Load/config.json.dist
+workspace.dsl

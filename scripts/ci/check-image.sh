@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+#
+# Checks the production image the way the cluster runs it: a user without rights, a read-only root
+# with only /tmp writable, and no capability (docs/deployment.md, "Image").
+#
+# Usage: scripts/ci/check-image.sh <image>
+#
+# It starts the image without a database and without Kafka, so it proves the image and its server;
+# `make start` and the test suites prove the application.
+set -euo pipefail
+
+image="${1:?usage: check-image.sh <image>}"
+container="image-check-$$"
+restricted=(--read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges)
+settings=(-e APP_SECRET=check -e DB_URL=postgresql://check@127.0.0.1:9/check -e DB_VERSION=16
+  -e KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9 -e KAFKA_CLIENT_ID=check
+  -e KAFKA_REQUIRE_ENCRYPTION=false -e MESSENGER_TRANSPORT_DSN=kafka://default)
+trap 'docker rm --force "$container" > /dev/null 2>&1 || true' EXIT
+
+fail() {
+  echo "check-image: $*" >&2
+  exit 1
+}
+
+user="$(docker image inspect "$image" --format '{{.Config.User}}')"
+[[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the user must be a number other than 0, got '$user'"
+echo "ok  runs as $user"
+
+# The variables of the image hold no credential, not even a sample.
+if docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}' |
+  grep -iE '^[^=]*(secret|password|token|_url|_dsn)[^=]*='; then
+  fail "a variable above looks like a credential"
+fi
+
+docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc '
+  for tool in composer git curl gcc make npm phpize xdebug; do
+    if command -v "$tool" > /dev/null; then echo "$tool is in the image" >&2; exit 1; fi
+  done
+  found="$(find /srv/app \( -name ".env*" -o -name ".git" -o -name "composer.json" \
+    -path "/srv/app/composer.json" -o -path "/srv/app/tests" -o -path "/srv/app/packages" \
+    -o -path "/srv/app/config/secrets" \) -print)"
+  [ -z "$found" ] || { echo "not for an image: $found" >&2; exit 1; }
+  modules="$(php -m)"
+  for module in apcu intl pcntl pdo_pgsql rdkafka redis "Zend OPcache"; do
+    echo "$modules" | grep -qxF "$module" || { echo "PHP lacks $module" >&2; exit 1; }
+  done
+  if echo "$modules" | grep -qi xdebug; then echo "xdebug is in the image" >&2; exit 1; fi
+  if touch /srv/app/x 2> /dev/null; then echo "/srv/app is writable" >&2; exit 1; fi
+  [ -z "$(find /srv/app -perm -0002 ! -type l -print | head -n 1)" ] || { echo "world-writable files" >&2; exit 1; }
+' || fail "the content of the image is wrong"
+echo "ok  the content"
+
+for config in Caddyfile.prod Caddyfile.worker; do
+  docker run --rm "${restricted[@]}" "$image" \
+    frankenphp validate --config "/etc/caddy/$config" --adapter caddyfile > /dev/null 2>&1 ||
+    fail "$config is not valid"
+done
+echo "ok  both Caddyfiles"
+
+docker run --detach --name "$container" "${restricted[@]}" "${settings[@]}" "$image" > /dev/null
+request() {
+  docker exec "$container" wget -q -O - "http://127.0.0.1:$1" 2>&1 || true
+}
+for _ in $(seq 30); do
+  [ "$(request 8080/ping)" = pong ] && break
+  sleep 1
+done
+[ "$(request 8080/ping)" = pong ] || { docker logs "$container" >&2; fail "/ping does not answer"; }
+grep -q '^# TYPE frankenphp_' <<< "$(request 9090/metrics)" || fail "no metrics on 9090"
+grep -q '404' <<< "$(request 8080/metrics)" || fail "the public port serves /metrics"
+# No database: liveness is green and readiness is not.
+grep -q '500\|503' <<< "$(request 8080/api/health)" || fail "/api/health is green without a database"
+grep -q '"title"' <<< "$(request 8080/api/docs)" || fail "/api/docs does not answer"
+echo "ok  the server"
+
+# Each line is JSON, and none tells that a path of the image is not writable.
+logs="$(docker logs "$container" 2>&1)"
+if grep -vE '^\{.*\}$' <<< "$logs"; then fail "a log line above is not JSON"; fi
+if grep -E 'Failed to (save|open)|Read-only file system|Permission denied' <<< "$logs" | head -n 3; then
+  fail "the application writes outside /tmp"
+fi
+echo "ok  the logs"
+
+docker stop --time 30 "$container" > /dev/null
+code="$(docker inspect "$container" --format '{{.State.ExitCode}}')"
+[ "$code" = 0 ] || fail "SIGTERM ends the server with $code"
+echo "ok  SIGTERM"
+echo "check-image: passed"

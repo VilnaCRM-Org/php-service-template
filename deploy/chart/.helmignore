@@ -1,0 +1,6 @@
+# The release record names the packaged chart, so it cannot be part of it.
+/release.yaml
+/tests/
+/vilna-service.digest
+.DS_Store
+.gitkeep

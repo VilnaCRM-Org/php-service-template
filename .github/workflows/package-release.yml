@@ -1,0 +1,80 @@
+# Releases packages/messenger-kafka (S13.6; docs/kafka.md, "Releases").
+#
+# A tag `messenger-kafka/v<version>` is checked and then pushed, with the history of the package
+# only, to the split repository from which Composer installs it. That repository, the environment
+# `package-release` and its deploy key are made by the owner; without them the run fails and says so.
+name: package release
+
+on:
+  push:
+    tags: ['messenger-kafka/v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  SPLIT_REPOSITORY: VilnaCRM-Org/php-messenger-kafka
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Accept only a commit of main
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          }
+
+      - name: Find the split repository
+        run: |
+          set -euo pipefail
+          GIT_TERMINAL_PROMPT=0 git ls-remote "https://github.com/$SPLIT_REPOSITORY.git" > /dev/null 2>&1 || {
+            echo "::error::the split repository $SPLIT_REPOSITORY does not exist or is not public; the owner creates it (docs/kafka.md, \"Releases\")"
+            exit 1
+          }
+
+      - name: Start the application
+        run: make start
+
+      - name: Check the version and the public API
+        run: make check-package tag="$GITHUB_REF_NAME"
+
+      - name: Test the package
+        run: make package-tests
+
+  split:
+    name: Push to the split repository
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Admits only these tags, and holds the only credential of this job.
+    environment: package-release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push the package
+        env:
+          # A deploy key that can write to the split repository and to nothing else.
+          DEPLOY_KEY: ${{ secrets.PACKAGE_SPLIT_DEPLOY_KEY }}
+        run: scripts/ci/split-package.sh "$GITHUB_REF_NAME" "git@github.com:$SPLIT_REPOSITORY.git"

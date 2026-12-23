@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PHP service chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appSecret",
+    "database",
+    "kafka",
+    "cache",
+    "migration",
+    "purge",
+    "metricsSidecar",
+    "workers",
+    "vilna-service"
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "required": [
+            "cpu",
+            "memory"
+          ]
+        },
+        "limits": {
+          "type": "object",
+          "required": [
+            "memory"
+          ]
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicas",
+        "command",
+        "maxSilenceSeconds",
+        "terminationGracePeriodSeconds",
+        "resources"
+      ],
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxSilenceSeconds": {
+          "type": "integer",
+          "minimum": 30
+        },
+        "terminationGracePeriodSeconds": {
+          "type": "integer",
+          "minimum": 10
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    }
+  },
+  "properties": {
+    "global": {
+      "type": "object"
+    },
+    "appSecret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secret",
+        "key"
+      ],
+      "properties": {
+        "secret": {
+          "$ref": "#/$defs/name"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "migrationHost",
+        "port",
+        "name",
+        "credentialsSecret"
+      ],
+      "properties": {
+        "host": {
+          "$ref": "#/$defs/host"
+        },
+        "migrationHost": {
+          "description": "The primary itself, never the pooler.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/host"
+            },
+            {
+              "not": {
+                "pattern": "pooler|pgbouncer"
+              }
+            }
+          ]
+        },
+        "port": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "credentialsSecret": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "kafka": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credentialsSecret",
+        "caConfigMap"
+      ],
+      "properties": {
+        "credentialsSecret": {
+          "$ref": "#/$defs/name"
+        },
+        "caConfigMap": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secret",
+        "key"
+      ],
+      "properties": {
+        "secret": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ]
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backoffLimit",
+        "activeDeadlineSeconds",
+        "resources"
+      ],
+      "properties": {
+        "backoffLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 30
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    },
+    "purge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schedule",
+        "keepDays",
+        "resources"
+      ],
+      "properties": {
+        "schedule": {
+          "type": "string"
+        },
+        "keepDays": {
+          "description": "A mark that is gone too early lets an old event take effect twice.",
+          "type": "integer",
+          "minimum": 7
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    },
+    "metricsSidecar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resources"
+      ],
+      "properties": {
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    },
+    "workers": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,20}$",
+        "not": {
+          "enum": [
+            "migrate",
+            "purge",
+            "workers",
+            "canary",
+            "synthetic"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/worker"
+      }
+    },
+    "vilna-service": {
+      "description": "Rules on top of the schema of the library.",
+      "type": "object",
+      "required": [
+        "config",
+        "httpRoute",
+        "egress"
+      ],
+      "properties": {
+        "config": {
+          "description": "Becomes a ConfigMap, so it holds no credential, and nobody can turn the encryption of Kafka off.",
+          "type": "object",
+          "required": [
+            "APP_ENV",
+            "DB_VERSION",
+            "KAFKA_BOOTSTRAP_SERVERS",
+            "KAFKA_CLIENT_ID",
+            "KAFKA_SASL_USERNAME",
+            "KAFKA_SECURITY_PROTOCOL",
+            "MESSENGER_TRANSPORT_DSN"
+          ],
+          "properties": {
+            "APP_ENV": {
+              "const": "prod"
+            },
+            "KAFKA_SECURITY_PROTOCOL": {
+              "const": "sasl_ssl"
+            },
+            "MESSENGER_TRANSPORT_DSN": {
+              "const": "kafka://default"
+            },
+            "KAFKA_REQUIRE_ENCRYPTION": false,
+            "DB_URL": false,
+            "CACHE_DSN": false
+          },
+          "propertyNames": {
+            "not": {
+              "pattern": "PASSWORD|SECRET|TOKEN|PRIVATE"
+            }
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "const": true
+            }
+          }
+        },
+        "httpRoute": {
+          "type": "object",
+          "properties": {
+            "parentRefs": {
+              "const": [
+                {
+                  "name": "edge",
+                  "namespace": "edge"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

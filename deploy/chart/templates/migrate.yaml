@@ -1,0 +1,52 @@
+{{- /*
+Runs before the pods of a release. The pods of the previous release still run then, so a migration may
+only add (scripts/ci/check-migrations.sh). The ConfigMap of the release does not exist yet on a first
+sync, so the Job names what it needs itself. It gets no Kafka credential.
+*/ -}}
+{{- $ctx := dict "root" . "role" "migrate" -}}
+{{- $config := (index .Values "vilna-service").config -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "php-service.roleName" $ctx | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "php-service.labels" $ctx | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: {{ int .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ int .Values.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "php-service.labels" $ctx | nindent 8 }}
+        vilna.io/egress-databases: "true"
+    spec:
+      {{- include "php-service.podSpec" $ctx | nindent 6 }}
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: migrate
+          image: {{ include "php-service.image" $ctx }}
+          imagePullPolicy: IfNotPresent
+          command: [php, bin/console, 'doctrine:migrations:migrate', --no-interaction, --allow-no-migration]
+          env:
+            - name: APP_ENV
+              value: prod
+            - name: DB_VERSION
+              value: {{ required "vilna-service.config.DB_VERSION is required" $config.DB_VERSION | quote }}
+            {{- /* A pooler in transaction mode is no place for DDL. */}}
+            {{- include "php-service.databaseEnv" (dict "root" . "host" .Values.database.migrationHost) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migration.resources | nindent 12 }}
+          securityContext:
+            {{- include "php-service.containerSecurityContext" $ctx | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

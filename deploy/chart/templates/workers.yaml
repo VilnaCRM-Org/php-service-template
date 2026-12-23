@@ -1,0 +1,112 @@
+{{- /*
+One Deployment for each worker, with a fixed number of pods. The worker writes its metrics to a file
+and the sidecar serves them, so a worker that is blocked on the broker still answers a scrape. The
+liveness probe reads how long ago the worker last polled.
+*/ -}}
+{{- $service := index .Values "vilna-service" -}}
+{{- range $role, $worker := .Values.workers }}
+{{- $ctx := dict "root" $ "role" $role }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "php-service.roleName" $ctx | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "php-service.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ int $worker.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "php-service.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "php-service.labels" $ctx | nindent 8 }}
+        vilna.io/workers-of: {{ $service.name | quote }}
+        {{- range $class := $service.egress.classes }}
+        {{ printf "vilna.io/egress-%s" $class }}: "true"
+        {{- end }}
+      annotations:
+        checksum/config: {{ toJson $service.config | sha256sum | quote }}
+    spec:
+      {{- include "php-service.podSpec" $ctx | nindent 6 }}
+      serviceAccountName: {{ $service.name | quote }}
+      # The message or the batch that began is finished first.
+      terminationGracePeriodSeconds: {{ int $worker.terminationGracePeriodSeconds }}
+      containers:
+        - name: worker
+          image: {{ include "php-service.image" $ctx }}
+          imagePullPolicy: IfNotPresent
+          command:
+            {{- toYaml $worker.command | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ $service.name | quote }}
+          env:
+            {{- include "php-service.secretEnv" $ctx | nindent 12 }}
+            - name: WORKER_METRICS_FILE
+              value: /tmp/metrics/metrics.prom
+            - name: WORKER_HEARTBEAT_FILE
+              value: /tmp/heartbeat
+          startupProbe:
+            exec:
+              command: [test, -s, /tmp/heartbeat]
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test "$(($(date +%s) - $(cat /tmp/heartbeat)))" -lt {{ int $worker.maxSilenceSeconds }}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml $worker.resources | nindent 12 }}
+          securityContext:
+            {{- include "php-service.containerSecurityContext" $ctx | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: metrics
+              mountPath: /tmp/metrics
+            - {{- include "php-service.kafkaCaMount" $ctx | nindent 14 }}
+        - name: metrics
+          image: {{ include "php-service.image" $ctx }}
+          imagePullPolicy: IfNotPresent
+          command: [frankenphp, run, --config, /etc/caddy/Caddyfile.worker, --adapter, caddyfile]
+          ports:
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: metrics
+            periodSeconds: 30
+            timeoutSeconds: 2
+          resources:
+            {{- toYaml $.Values.metricsSidecar.resources | nindent 12 }}
+          securityContext:
+            {{- include "php-service.containerSecurityContext" $ctx | nindent 12 }}
+          volumeMounts:
+            - name: metrics-tmp
+              mountPath: /tmp
+            - name: metrics
+              mountPath: /tmp/metrics
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: metrics-tmp
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: metrics
+          emptyDir:
+            sizeLimit: 8Mi
+        - {{- include "php-service.kafkaCaVolume" $ctx | nindent 10 }}
+{{- end }}

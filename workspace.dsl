@@ -44,6 +44,18 @@ workspace {
                     inMemorySymfonyEventBus = component "InMemorySymfonyEventBus" "Handles event publishing" "EventBus" {
                         tags "Item"
                     }
+                    outboxEventBus = component "OutboxEventBus" "Stores the events that other services read" "EventBus" {
+                        tags "Item"
+                    }
+                    uuidV7EventIdFactory = component "UuidV7EventIdFactory" "Creates the ids of events" "Factory" {
+                        tags "Item"
+                    }
+                    outboxRelay = component "OutboxRelay" "Publishes the stored events" "Worker of messenger-kafka" {
+                        tags "Item"
+                    }
+                    kafkaTransport = component "KafkaTransport" "Reads events, retries them and stores dead letters" "Worker of messenger-kafka" {
+                        tags "Item"
+                    }
                     uuidTransformer = component "UuidTransformer" "Transforms UUIDs" "Transformer" {
                         tags "Item"
                     }
@@ -52,10 +64,10 @@ workspace {
                 database = component "Database" "Stores application data" "PostgreSQL" {
                     tags "Database"
                 }
-                cache = component "Cache" "Caches application data" "Redis" {
+                cache = component "Cache" "Caches application data" "Valkey" {
                     tags "Database"
                 }
-                messageBroker = component "Message Broker" "Handles asynchronous messaging" "AWS SQS" {
+                messageBroker = component "Message Broker" "Handles asynchronous messaging" "Kafka" {
                     tags "Database"
                 }
 
@@ -70,6 +82,12 @@ workspace {
                 cacheCheckSubscriber -> cache "checks"
                 brokerCheckSubscriber -> messageBroker "checks"
                 inMemorySymfonyEventBus -> uuidFactory "uses"
+                outboxEventBus -> inMemorySymfonyEventBus "tells the subscribers"
+                outboxEventBus -> database "stores events in the outbox"
+                outboxRelay -> database "claims events"
+                outboxRelay -> messageBroker "publishes events"
+                kafkaTransport -> messageBroker "consumes events"
+                kafkaTransport -> database "marks processed events"
             }
         }
     }

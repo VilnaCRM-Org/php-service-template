@@ -1,0 +1,17 @@
+# How this service is tested before a publish and after a deploy (docs/deployment.md, "Verification").
+# scripts/ci/check-verify.sh reads it, and so will the org workflow `deployed-verify.yml`.
+schemaVersion: 1
+
+# The make target that must pass before an image is published.
+quality:
+  target: quality
+
+# What a deployed release must answer.
+smoke:
+  liveness: /ping
+  readiness: /healthz/ready
+
+# The suites that can run against a deployed host. All of them only read.
+suites:
+  openapi: .github/openapi-spec/spec.yaml
+  k6: health

@@ -11,6 +11,8 @@ DOCKER        = docker
 DOCKER_COMPOSE = docker compose
 DOCKER_COMPOSE_LOAD_TEST = $(DOCKER_COMPOSE) -f docker-compose.prod.yml -f docker-compose.load_test.override.yml
 SCHEMATHESIS_IMAGE = schemathesis/schemathesis@sha256:85b0aa2937cae6de1c12d4c5d05cba59827d64d864e31afc9d645b140c64a55f
+PRODUCTION_IMAGE ?= php-service-template:production
+TRIVY_IMAGE = aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 SCHEMATHESIS_URL ?= http://localhost:8081
 
 # Executables
@@ -23,7 +25,7 @@ EXEC_PHP_LOAD_TEST_ENV = $(DOCKER_COMPOSE_LOAD_TEST) exec -e APP_ENV=prod php
 # Alias
 SYMFONY       = $(EXEC_PHP) bin/console
 SYMFONY_TEST_ENV = $(EXEC_PHP_TEST_ENV) bin/console
-SYMFONY_LOAD_TEST_ENV = $(EXEC_PHP_LOAD_TEST_ENV) bin/console
+SYMFONY_LOAD_TEST_ENV = $(EXEC_PHP_LOAD_TEST_ENV) php bin/console
 
 # Executables: vendors
 BEHAT         = ./vendor/bin/behat
@@ -132,23 +134,54 @@ tests-with-coverage: ## Run tests with coverage
 	$(RUN_TESTS_COVERAGE)
 
 define SETUP_DB
-	$(1) cache:clear --no-warmup
 	$(1) doctrine:database:drop --force --if-exists
 	$(1) doctrine:database:create
 	$(1) doctrine:migrations:migrate --no-interaction
 endef
 
 setup-test-db: ## Create database for testing purposes
+	$(SYMFONY_TEST_ENV) cache:clear --no-warmup
 	$(call SETUP_DB,$(SYMFONY_TEST_ENV))
 
 setup-load-test-db: ## Create database for the isolated load-test stack
 	$(call SETUP_DB,$(SYMFONY_LOAD_TEST_ENV))
 
+package-tests: ## Run the tests of packages/messenger-kafka against Kafka, PostgreSQL and PgBouncer
+	$(DOCKER_COMPOSE) --profile package-tests up --detach --wait database kafka pgbouncer
+	$(EXEC_PHP_TEST_ENV) $(PHPUNIT) --configuration packages/messenger-kafka/phpunit.xml.dist
+
+package-api: ## Write the public API of packages/messenger-kafka to its public-api.txt
+	$(DOCKER_COMPOSE) exec -T php php scripts/ci/package-api.php > packages/messenger-kafka/public-api.txt
+
+check-package: ## Check that packages/messenger-kafka can be released under the version of its changelog
+	PHP="$(DOCKER_COMPOSE) exec -T php php" ./scripts/ci/check-package.sh $(tag)
+
+check-deploy: ## Check the deploy files: thin chart, migrations, Kafka topics, verify declaration, no AWS
+	./scripts/ci/check-chart-thin.sh
+	./scripts/ci/check-migrations.sh $(base_ref)
+	./scripts/ci/check-kafka-config.sh
+	./scripts/ci/check-verify.sh
+	./scripts/ci/check-no-aws.sh
+
+test-chart: ## Lint, test and render deploy/chart (needs helm and helm-unittest)
+	./scripts/ci/test-chart.sh
+
+check-image: ## Build the production image and check it the way the cluster runs it
+	$(DOCKER) build --file infrastructure/docker/Dockerfile --tag $(PRODUCTION_IMAGE) .
+	./scripts/ci/check-image.sh $(PRODUCTION_IMAGE)
+
+scan-image: ## Fail on a critical vulnerability or a secret in the production image
+	$(DOCKER) save $(PRODUCTION_IMAGE) | $(DOCKER) run --rm --interactive --entrypoint sh $(TRIVY_IMAGE) -c \
+		'cat > /tmp/image.tar && trivy image --input /tmp/image.tar --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress'
+
+# publish.yml runs it before anything is built (deploy/verify.yaml).
+quality: composer-validate validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-tests ## Run what must pass before a publish
+
 all-tests: unit-tests integration-tests behat ## Run unit, integration and e2e tests
 
 define RUN_LOAD_TEST
 	@set -e; \
-	$(DOCKER_COMPOSE_LOAD_TEST) up --build --detach --wait php database localstack; \
+	$(DOCKER_COMPOSE_LOAD_TEST) up --build --detach --wait php database kafka; \
 	trap '$(DOCKER_COMPOSE_LOAD_TEST) down --remove-orphans' EXIT; \
 	$(MAKE) setup-load-test-db; \
 	$(1)
@@ -299,9 +332,3 @@ ci-mutation:
 	@$(MAKE) infection
 
 ci-sequential: ci ## Alias for the local CI verification stack
-
-aws-load-tests: ## Run load tests on AWS infrastructure
-	tests/Load/aws-execute-load-tests.sh
-
-aws-load-tests-cleanup: ## Cleanup AWS infrastructure after testing
-	tests/Load/cleanup.sh
