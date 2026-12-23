@@ -37,7 +37,11 @@ final readonly class OutboxRelay
     public function relay(int $batch): ?int
     {
         $deadline = BatchPublisher::deadlineIn($this->publishForMs);
-        $claim = $this->store->claim($batch, $this->leaseMs);
+        $claim = $this->store->claim(
+            $batch,
+            $this->leaseMs,
+            $this->publisher->pausedTopics()
+        );
         if ($claim->rows === []) {
             return 0;
         }

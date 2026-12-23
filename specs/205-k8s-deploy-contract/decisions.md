@@ -17,10 +17,19 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | ADR-T8: `ci.yml`, `promote.yml` in the service | `publish.yml`, `service-ci.yml`, `chart-testing.yml`, `deploy-checks.yml`; the org promotes | The website and `docs/service-release.md` |
 | FR-11: a CI job that installs the package into a consumer | `make package-tests` runs the package with its own configuration | There is no released version to install yet |
 | S13.7: `deployed-verify` runs after a deploy | Only the declaration `deploy/verify.yaml` | The org workflow does not exist (S37.3) |
+| ADR-T9: Valkey in Compose | None | A local cache in files is enough; Valkey is optional (`cache.secret`) |
+| PT-FR-15: kubeconform in CI | The admission rules of the platform, in `make test-chart` | The website; they check more than the shape |
+| PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |
 | user-service is the first consumer of the package | core-service | user-service is written in Rust |
 | Budget of 5 % for `/api/health` against `main` | A new baseline | The check asks Kafka now; on `main` it asked SQS. What the budget is for, metrics and logs, costs nothing measurable |
 
 ## Open for the maintainer of `deptrac.yaml`
 
-The file is locked, and its layer Infrastructure does not name the new namespaces. They need a collector:
-`Shared\Infrastructure\(Cache|Factory|Observability|Outbox)`. The rule for them is the one of the layer.
+The file is locked, and its layers do not name the new namespaces. They need these collectors:
+
+| Layer | Class names |
+| --- | --- |
+| Infrastructure | `Shared\Infrastructure\(Cache\|Factory\|Observability\|Outbox)` |
+| Domain | `Shared\Domain\(Factory\|ValueObject)` |
+| Logging | `Monolog\` |
+| MessengerKafka, a new layer that Infrastructure may use | `VilnaCRM\MessengerKafka\` |

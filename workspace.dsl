@@ -26,6 +26,9 @@ workspace {
                     uuidFactoryInterface = component "UuidFactoryInterface" "Interface for UUID creation" "Factory" {
                         tags "Item"
                     }
+                    eventIdFactoryInterface = component "EventIdFactoryInterface" "Interface for the ids of events" "Factory" {
+                        tags "Item"
+                    }
                 }
 
                 group "Infrastructure" {
@@ -48,9 +51,6 @@ workspace {
                         tags "Item"
                     }
                     uuidV7EventIdFactory = component "UuidV7EventIdFactory" "Creates the ids of events" "Factory" {
-                        tags "Item"
-                    }
-                    eventIdFactoryInterface = component "EventIdFactoryInterface" "Interface for the ids of events" "Factory" {
                         tags "Item"
                     }
                     outboxRelay = component "OutboxRelay" "Publishes the stored events" "Worker of messenger-kafka" {

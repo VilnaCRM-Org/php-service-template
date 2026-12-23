@@ -31,6 +31,7 @@ use VilnaCRM\MessengerKafka\Idempotency\ProcessedMessages;
 use VilnaCRM\MessengerKafka\Kafka\KafkaConfig;
 use VilnaCRM\MessengerKafka\Kafka\KafkaRecord;
 use VilnaCRM\MessengerKafka\Kafka\OutgoingRecord;
+use VilnaCRM\MessengerKafka\Kafka\ProducerSession;
 use VilnaCRM\MessengerKafka\Kafka\RdKafkaBrokerProbe;
 use VilnaCRM\MessengerKafka\Kafka\RdKafkaPublisher;
 use VilnaCRM\MessengerKafka\Kafka\RdKafkaSourceFactory;
@@ -39,6 +40,7 @@ use VilnaCRM\MessengerKafka\Outbox\BatchPublisher;
 use VilnaCRM\MessengerKafka\Outbox\OutboxRelay;
 use VilnaCRM\MessengerKafka\Outbox\OutboxStore;
 use VilnaCRM\MessengerKafka\Outbox\OutboxWriter;
+use VilnaCRM\MessengerKafka\Outbox\PausedTopics;
 use VilnaCRM\MessengerKafka\Transport\KafkaServices;
 use VilnaCRM\MessengerKafka\Transport\KafkaTransportFactory;
 
@@ -68,7 +70,7 @@ final class KafkaTest extends IntegrationTestCase
         $this->connection->transactional(static fn () => $writer->store(...$events));
         $relay = new OutboxRelay(
             new OutboxStore($this->connection),
-            new BatchPublisher($this->publisher(), new NullMetrics(), new NullLogger()),
+            new BatchPublisher($this->publisher(), new NullMetrics(), new NullLogger(), new PausedTopics(self::clock())),
             new NullMetrics(),
             new NullLogger()
         );
@@ -163,12 +165,68 @@ final class KafkaTest extends IntegrationTestCase
         $away->publish($missing);
     }
 
+    /**
+     * @dataProvider refused
+     */
+    public function testARefusedRecordCostsNoClient(string $topic, string $payload): void
+    {
+        $publisher = new RdKafkaPublisher(self::kafka(1000), self::conf());
+        $record = new OutgoingRecord($topic, 'key', $payload, []);
+        $this->refuse($publisher, $record, 2);
+        $threads = $this->threads();
+
+        $this->refuse($publisher, $record, 6);
+
+        $this->assertLessThanOrEqual($threads + 1, $this->threads());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function refused(): iterable
+    {
+        yield 'a topic that does not exist' => ['missing.events.v1', '{}'];
+        yield 'a record that is too large' => [self::TOPIC, str_repeat('x', 3000000)];
+    }
+
+    public function testAProducerThatIsGivenUpIsFreed(): void
+    {
+        $record = new OutgoingRecord(self::TOPIC, 'key', '{}', []);
+        $threads = $this->threads();
+        for ($left = 5; $left > 0; --$left) {
+            $session = new ProducerSession(self::conf()->create(self::kafka(1000, 'localhost:1')->producer()));
+            $session->send($record, 1);
+            $this->assertTrue($session->isWaiting());
+            $session->abandon();
+            unset($session);
+        }
+
+        $this->assertLessThanOrEqual($threads + 1, $this->threads());
+    }
+
     public function testTheProbe(): void
     {
         (new RdKafkaBrokerProbe(self::kafka(), self::conf()))->check();
 
         $this->expectException(BrokerUnavailable::class);
         (new RdKafkaBrokerProbe(self::kafka(1000, 'localhost:1'), self::conf(), 500))->check();
+    }
+
+    private function refuse(RdKafkaPublisher $publisher, OutgoingRecord $record, int $times): void
+    {
+        for ($refused = 0; $refused < $times; ++$refused) {
+            try {
+                $publisher->publish($record);
+                $this->fail('Kafka took the record.');
+            } catch (RecordRefused) {
+                continue;
+            }
+        }
+    }
+
+    private function threads(): int
+    {
+        return count((array) glob('/proc/self/task/*'));
     }
 
     private function publisher(): RdKafkaPublisher

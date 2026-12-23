@@ -65,6 +65,7 @@ final class LogLineTest extends UnitTestCase
     /**
      * @dataProvider texts
      * @dataProvider credentials
+     * @dataProvider wholeValues
      * @dataProvider harmless
      */
     public function testScrubsATextAndKeepsTheRest(
@@ -115,6 +116,29 @@ final class LogLineTest extends UnitTestCase
         yield 'JSON' => [
             '{"api_key": "abc", "id": 1}',
             '{"api_key": "[redacted]", "id": 1}',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function wholeValues(): iterable
+    {
+        yield 'a value with signs, quoted' => [
+            '{"password":"ab,cd;e\\"f gh","size":2}',
+            '{"password":"[redacted]","size":2}',
+        ];
+        yield 'a value with signs, not quoted' => [
+            'password=ab,cd;ef&size=2',
+            'password=[redacted]&size=2',
+        ];
+        yield 'brackets in a value that broke a constraint' => [
+            'Key (name, city)=(Doe (Jane) Smith, Kyiv) already exists.',
+            'Key (name, city)=([redacted]) already exists.',
+        ];
+        yield 'a constraint without its end' => [
+            "Key (name)=(Doe (Jane) Smi\nnext",
+            "Key (name)=([redacted])\nnext",
         ];
     }
 

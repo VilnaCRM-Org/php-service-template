@@ -6,6 +6,8 @@ namespace App\Tests\Integration\Internal\HealthCheck\Application\EventSub;
 
 use App\Internal\HealthCheck\Application\EventSub\CacheCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
+use App\Internal\HealthCheck\Domain\Exception\CacheUnavailableException;
+use App\Shared\Infrastructure\Cache\CacheAdapterFactory;
 use App\Tests\Integration\IntegrationTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Contracts\Cache\CacheInterface;
@@ -36,6 +38,16 @@ final class CacheCheckSubscriberTest extends IntegrationTestCase
             $result,
             'The cache should return "ok" for health_check key'
         );
+    }
+
+    public function testACacheThatIsAwayFailsTheCheck(): void
+    {
+        $factory = new CacheAdapterFactory('redis://127.0.0.1:1', '', 'svc');
+        $subscriber = new CacheCheckSubscriber($factory->create('app', 0));
+
+        $this->expectException(CacheUnavailableException::class);
+
+        $subscriber->onHealthCheck(new HealthCheckEvent());
     }
 
     public function testGetSubscribedEvents(): void

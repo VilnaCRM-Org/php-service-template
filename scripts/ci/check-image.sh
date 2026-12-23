@@ -90,6 +90,9 @@ if grep -E 'Failed to (save|open)|Read-only file system|Permission denied' <<< "
   fail "the application writes outside /tmp"
 fi
 if grep -E 'referer-check|jane@example' <<< "$logs"; then fail "personal data is in the logs"; fi
+if grep '"handled request"' <<< "$logs" | grep -v '"trace_id":"[0-9a-f]\{32\}"'; then
+  fail "an access log line above has no trace_id"
+fi
 grep -q '"service":"php-service-template","env":"prod","trace_id":"[0-9a-f]\{32\}","span_id":"' <<< "$logs" ||
   fail "a log line of the application does not say where it is from"
 echo "ok  the logs"

@@ -19,7 +19,8 @@ final readonly class BatchPublisher
     public function __construct(
         private RecordPublisherInterface $publisher,
         private MetricsInterface $metrics,
-        private LoggerInterface $logger
+        private LoggerInterface $logger,
+        private PausedTopics $pausedTopics
     ) {
     }
 
@@ -43,6 +44,14 @@ final readonly class BatchPublisher
         return hrtime(true) + $milliseconds * self::NANOSECONDS;
     }
 
+    /**
+     * @return list<string>
+     */
+    public function pausedTopics(): array
+    {
+        return $this->pausedTopics->names();
+    }
+
     private function report(RecordRefused|BrokerUnavailable $exception): void
     {
         $reason = match ($exception::class) {
@@ -61,8 +70,8 @@ final readonly class BatchPublisher
         $record = $row->record();
         match (true) {
             ! $result->isOpen() => null,
-            $result->isClosed($record->topic) => $result
-                ->addRefused($row->position()),
+            // It was not tried, so it is free again after the batch.
+            $this->pausedTopics->has($record->topic) => null,
             default => $this->send($record, $row->position(), $result),
         };
     }
@@ -75,13 +84,27 @@ final readonly class BatchPublisher
         try {
             $this->publisher->publish($record);
             $result->addPublished($position);
+            $this->pausedTopics->resume($record->topic);
         } catch (RecordRefused | BrokerUnavailable $exception) {
             match ($exception::class) {
-                RecordRefused::class => $result
-                    ->refuse($position, $record->topic, $exception),
+                RecordRefused::class => $this
+                    ->refuse($record, $position, $result, $exception),
                 BrokerUnavailable::class => $result->interrupt(),
             };
             $this->report($exception);
         }
+    }
+
+    private function refuse(
+        OutgoingRecord $record,
+        int $position,
+        BatchResult $result,
+        RecordRefused $reason
+    ): void {
+        $result->addRefused($position);
+        match ($reason->concernsTopic()) {
+            true => $this->pausedTopics->pause($record->topic),
+            false => null,
+        };
     }
 }

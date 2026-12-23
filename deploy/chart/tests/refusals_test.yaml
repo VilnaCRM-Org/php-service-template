@@ -20,6 +20,36 @@ tests:
     asserts:
       - failedTemplate: { errorPattern: STRIPE_API_KEY }
 
+  - it: refuses JWT_PASSPHRASE in the ConfigMap
+    set: { vilna-service.config.JWT_PASSPHRASE: x }
+    asserts:
+      - failedTemplate: { errorPattern: JWT_PASSPHRASE }
+
+  - it: refuses DB_PASS in the ConfigMap
+    set: { vilna-service.config.DB_PASS: x }
+    asserts:
+      - failedTemplate: { errorPattern: DB_PASS }
+
+  - it: refuses SMTP_PWD in the ConfigMap
+    set: { vilna-service.config.SMTP_PWD: x }
+    asserts:
+      - failedTemplate: { errorPattern: SMTP_PWD }
+
+  - it: refuses REDIS_AUTH in the ConfigMap
+    set: { vilna-service.config.REDIS_AUTH: x }
+    asserts:
+      - failedTemplate: { errorPattern: REDIS_AUTH }
+
+  - it: refuses REDIS_URL_1 in the ConfigMap
+    set: { vilna-service.config.REDIS_URL_1: x }
+    asserts:
+      - failedTemplate: { errorPattern: REDIS_URL_1 }
+
+  - it: refuses database_password in the ConfigMap
+    set: { vilna-service.config.database_password: x }
+    asserts:
+      - failedTemplate: { errorPattern: database_password }
+
   - it: refuses an address that can hold a password in the ConfigMap
     set: { vilna-service.config.MAILER_DSN: 'smtp://a:b@c' }
     asserts:

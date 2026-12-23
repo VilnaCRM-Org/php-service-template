@@ -53,6 +53,7 @@
 
     # The commit that the image was built from. A promotion waits until every pod answers with it.
     handle /version.json {
+        log_skip
         header Content-Type application/json
         header Cache-Control no-store
         respond `{"commit":"{$COMMIT_SHA:unknown}"}` 200

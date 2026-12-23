@@ -128,13 +128,14 @@ The service cannot run on the platform yet. bootstrap-infrastructure has to deci
    tenant:
      name: php-service-template
      team: core
+     gateway: false
      ingress:
        from: edge
        ports: [8080]
      scrapePorts: [9090]
      egress: [databases, kafka] # and valkey, when cache.secret is set
      kafka: true # refused until S5.3 and S6.5 are done
-     size: small
+     size: small # too small for a canary, see 5
      deploy:
        test: true
        prod: false
@@ -143,7 +144,27 @@ The service cannot run on the platform yet. bootstrap-infrastructure has to deci
        prod: true
    ```
 
-5. **Promotion.** `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
+5. **Quota.** `small` is the only size, and in test it is too small for a canary: the chart needs 576 Mi of
+   requested memory and a limit of 1152 Mi, and the quota has 512 Mi and 1024 Mi. Without room for the canary
+   and the load the analysis has no data, and no release gets to prod. A rollout of both workers
+   adds 256 Mi and 512 Mi for a moment, and the migration or the purge 96 Mi and 192 Mi. A size with 1 Gi and
+   2 Gi is enough.
+
+   | Memory in test | Request | Limit |
+   | --- | --- | --- |
+   | The stable web pod | 128 Mi | 256 Mi |
+   | Two workers, each with its sidecar | 256 Mi | 512 Mi |
+   | The canary | 128 Mi | 256 Mi |
+   | The synthetic load | 64 Mi | 128 Mi |
+
+6. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
+   `BASELINES`. It also lets `vilnacrm-app` change only `CHANGELOG.md` and `package.json`, but
+   `autorelease.yml` writes the version into `composer.json`. That line must be accepted too, else each
+   release after the first changelog is refused.
+7. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
+   `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml`, and the service in `services`
+   (docs/observability.md there, "Enable"). Without them no metric is read and no alert fires.
+8. **Promotion.** `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
    chart packages must be public, and prod needs the branch `deploy/prod`.
 
 ## Verification

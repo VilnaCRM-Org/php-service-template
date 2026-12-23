@@ -27,13 +27,18 @@ final class LogScrubber
         '~\beyJ[\w-]+\.[\w-]+\.[\w-]*~' => self::REDACTED,
         '~\b(Bearer|Basic)\s+[\w.+/=-]+~i' => '$1 [redacted]',
         // PostgreSQL quotes the values that broke a constraint.
-        '~(Key \([^)]*\)=)\(.*?\)(?=\s|\z)~' => '$1([redacted])',
+        <<<'REGEX'
+        ~(Key\ \(.*?\)=)\(.*?(?:\)
+        (?=\ (?:already\ exists|is\ not\ present|is\ still|conflicts\ with))
+        |$)~mx
+        REGEX => '$1([redacted])',
         '~(Failing row contains )\(.*\)~s' => '$1([redacted])',
         <<<'REGEX'
         ~((?:pass(?:word|wd)|secret|token|authorization|cookie|api[-_]?key)
-        [\w-]*["']?\s*[=:](?!:)\s*["']?)(?!\[redacted\]|(?:Bearer|Basic)\b)
-        [^\s"',;&]+~ix
-        REGEX => '$1[redacted]',
+        [\w-]*\\*["']?\s*[=:](?!:)\s*\\*)
+        (?!["']?(?:\[redacted\]|(?:Bearer|Basic)\b))
+        (?:(["'])(?:\\.|(?!\2)[^\\])*+|[^\s"'&][^\s&]*)~isx
+        REGEX => '$1$2[redacted]',
     ];
 
     /**

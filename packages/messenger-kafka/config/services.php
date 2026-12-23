@@ -28,6 +28,7 @@ use VilnaCRM\MessengerKafka\Outbox\BatchPublisher;
 use VilnaCRM\MessengerKafka\Outbox\OutboxRelay;
 use VilnaCRM\MessengerKafka\Outbox\OutboxStore;
 use VilnaCRM\MessengerKafka\Outbox\OutboxWriter;
+use VilnaCRM\MessengerKafka\Outbox\PausedTopics;
 use VilnaCRM\MessengerKafka\Outbox\RelayRound;
 use VilnaCRM\MessengerKafka\Transport\KafkaServices;
 use VilnaCRM\MessengerKafka\Transport\KafkaTransportFactory;
@@ -63,6 +64,7 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(OutboxWriter::class);
     $services->set(OutboxStore::class);
+    $services->set(PausedTopics::class);
     $services->set(BatchPublisher::class);
     $services->set(RelayRound::class);
     $services->set(OutboxRelay::class)

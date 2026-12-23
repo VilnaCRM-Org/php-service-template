@@ -309,13 +309,14 @@
             }
           },
           "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$",
             "anyOf": [
               {
                 "const": "MESSENGER_TRANSPORT_DSN"
               },
               {
                 "not": {
-                  "pattern": "PASSW|SECRET|TOKEN|PRIVATE|KEY|CREDENTIAL|DSN$|URL$"
+                  "pattern": "PASS|PWD|SECRET|TOKEN|PRIVATE|KEY|CREDENTIAL|AUTH|SIGNATURE|SALT|JWT|DSN|URL"
                 }
               }
             ]

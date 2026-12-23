@@ -19,11 +19,14 @@ use VilnaCRM\MessengerKafka\Outbox\OutboxRelay;
 use VilnaCRM\MessengerKafka\Outbox\OutboxRow;
 use VilnaCRM\MessengerKafka\Outbox\OutboxStore;
 use VilnaCRM\MessengerKafka\Outbox\OutboxWriter;
+use VilnaCRM\MessengerKafka\Outbox\PausedTopics;
 use VilnaCRM\MessengerKafka\Outbox\RelayRound;
+use VilnaCRM\MessengerKafka\Tests\Double\FixedClock;
 use VilnaCRM\MessengerKafka\Tests\Double\MemoryBroker;
 
 final class OutboxTest extends IntegrationTestCase
 {
+    private FixedClock $clock;
     private MemoryBroker $broker;
     private OutboxStore $store;
     private SnapshotMetrics $metrics;
@@ -33,6 +36,7 @@ final class OutboxTest extends IntegrationTestCase
     {
         parent::setUp();
 
+        $this->clock = self::clock();
         $this->broker = new MemoryBroker();
         $this->store = new OutboxStore($this->connection);
         $this->metrics = new SnapshotMetrics(self::clock(), 'svc');
@@ -121,20 +125,47 @@ final class OutboxTest extends IntegrationTestCase
             self::event('b', topic: 'template.missing.v1'),
             self::event('c')
         );
-        $this->broker->failures = [new RecordRefused('no topic', RD_KAFKA_RESP_ERR__UNKNOWN_TOPIC)];
+        $noTopic = new RecordRefused('no topic', RD_KAFKA_RESP_ERR__UNKNOWN_TOPIC);
+        $this->broker->failures = [$noTopic];
 
-        // The second row of the topic is not tried at all.
+        // The second row of the topic is not tried at all, neither in this batch nor in the next.
         self::assertSame(0, $this->relay->relay(2));
         self::assertSame([], $this->broker->failures);
         self::assertSame(1, $this->relay->relay(2));
         self::assertSame(['c'], array_column($this->broker->published, 'key'));
         self::assertSame(0, $this->relay->relay(2));
-
-        // The pause has an end.
-        $this->connection->executeStatement(
-            "UPDATE outbox_messages SET claimed_until = claimed_until - interval '1 second'"
+        self::assertSame(
+            [1, 0, 0],
+            $this->connection->fetchFirstColumn('SELECT attempts FROM outbox_messages ORDER BY position')
         );
+
+        // The pause has an end, and the next one is longer.
+        $this->broker->failures = [$noTopic];
+        $this->clock->ms += 2000;
+        self::assertSame(0, $this->relay->relay(2));
+        self::assertSame([], $this->broker->failures);
+        $this->clock->ms += 2000;
+        self::assertSame(0, $this->relay->relay(2));
+
+        // Kafka has the topic now.
+        $this->clock->ms += 2000;
+        $this->connection->executeStatement('UPDATE outbox_messages SET claimed_until = NULL');
         self::assertSame(2, $this->relay->relay(2));
+    }
+
+    public function testThousandsOfRowsOfAMissingTopicDoNotHoldBackOthers(): void
+    {
+        $missing = array_map(
+            static fn (int $number): OutboundEvent => self::event('m' . $number, topic: 'template.missing.v1'),
+            range(1, 3000)
+        );
+        $this->store(...$missing);
+        $this->store(self::event('healthy'));
+        $this->broker->failures = [new RecordRefused('no topic', RD_KAFKA_RESP_ERR__UNKNOWN_TOPIC)];
+
+        self::assertSame(0, $this->relay->relay(100));
+        self::assertSame(1, $this->relay->relay(100));
+        self::assertSame(['healthy'], array_column($this->broker->published, 'key'));
     }
 
     public function testThePauseOfARefusedRowGrowsToFiveMinutes(): void
@@ -227,7 +258,7 @@ final class OutboxTest extends IntegrationTestCase
     {
         return new OutboxRelay(
             $this->store,
-            new BatchPublisher($this->broker, $this->metrics, new NullLogger()),
+            new BatchPublisher($this->broker, $this->metrics, new NullLogger(), new PausedTopics($this->clock)),
             $this->metrics,
             new NullLogger(),
             $leaseMs

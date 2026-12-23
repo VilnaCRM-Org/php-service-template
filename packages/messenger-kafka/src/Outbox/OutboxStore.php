@@ -25,6 +25,8 @@ final readonly class OutboxStore
             WHERE candidate.published_at IS NULL
               AND (candidate.claimed_until IS NULL
                    OR candidate.claimed_until < now())
+              AND candidate.topic NOT IN (
+                  SELECT jsonb_array_elements_text(:paused::jsonb))
               AND NOT EXISTS (
                   SELECT 1 FROM outbox_messages AS earlier
                   WHERE earlier.record_key = candidate.record_key
@@ -37,7 +39,7 @@ final readonly class OutboxStore
         SQL;
     // Matches only rows that still carry this claim: a relay whose lease ran out changes nothing.
     // A refused row pauses, twice as long each time and at most 5 minutes. Otherwise rows that Kafka
-    // never takes would fill each batch, and no other row would be sent.
+    // never takes would fill each batch. PausedTopics does the same for a whole topic.
     private const SETTLE = <<<'SQL'
         UPDATE outbox_messages
         SET published_at =
@@ -69,7 +71,10 @@ final readonly class OutboxStore
     {
     }
 
-    public function claim(int $batch, int $leaseMs): Claim
+    /**
+     * @param list<string> $paused topics whose rows are left alone
+     */
+    public function claim(int $batch, int $leaseMs, array $paused = []): Claim
     {
         $token = Uuid::v4()->toRfc4122();
         $rows = array_map(
@@ -78,6 +83,7 @@ final readonly class OutboxStore
                 'token' => $token,
                 'lease' => $leaseMs / 1000,
                 'batch' => $batch,
+                'paused' => json_encode($paused, JSON_THROW_ON_ERROR),
             ])
         );
         usort($rows, static fn (OutboxRow $one, OutboxRow $two): int => $one
