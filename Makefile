@@ -150,6 +150,12 @@ package-tests: ## Run the tests of packages/messenger-kafka against Kafka, Postg
 	$(DOCKER_COMPOSE) --profile package-tests up --detach --wait database kafka pgbouncer
 	$(EXEC_PHP_TEST_ENV) $(PHPUNIT) --configuration packages/messenger-kafka/phpunit.xml.dist
 
+package-static: ## Run the static analysis and the mutation tests of packages/messenger-kafka
+	$(EXEC_PHP_TEST_ENV) ./vendor/bin/psalm --config=packages/messenger-kafka/psalm.xml --no-progress
+	$(EXEC_PHP_TEST_ENV) sh -c 'cd packages/messenger-kafka && PATH="$$OLDPWD/vendor/bin:$$PATH" \
+		php -d memory_limit=-1 "$$OLDPWD/vendor/bin/infection" --test-framework-options="--testsuite=Unit" \
+		--only-covered --min-covered-msi=90 --show-mutations -j4 --no-progress'
+
 package-api: ## Write the public API of packages/messenger-kafka to its public-api.txt
 	$(DOCKER_COMPOSE) exec -T php php scripts/ci/package-api.php > packages/messenger-kafka/public-api.txt
 
@@ -167,15 +173,16 @@ test-chart: ## Lint, test and render deploy/chart (needs helm and helm-unittest)
 	./scripts/ci/test-chart.sh
 
 check-image: ## Build the production image and check it the way the cluster runs it
-	$(DOCKER) build --file infrastructure/docker/Dockerfile --tag $(PRODUCTION_IMAGE) .
-	./scripts/ci/check-image.sh $(PRODUCTION_IMAGE)
+	$(DOCKER) build --file infrastructure/docker/Dockerfile --tag $(PRODUCTION_IMAGE) \
+		--build-arg COMMIT_SHA="$$(git rev-parse HEAD)" .
+	./scripts/ci/check-image.sh $(PRODUCTION_IMAGE) "$$(git rev-parse HEAD)"
 
 scan-image: ## Fail on a critical vulnerability or a secret in the production image
 	$(DOCKER) save $(PRODUCTION_IMAGE) | $(DOCKER) run --rm --interactive --entrypoint sh $(TRIVY_IMAGE) -c \
 		'cat > /tmp/image.tar && trivy image --input /tmp/image.tar --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress'
 
 # publish.yml runs it before anything is built (deploy/verify.yaml).
-quality: composer-validate validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-tests ## Run what must pass before a publish
+quality: composer-validate validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-static package-tests ## Run what must pass before a publish
 
 all-tests: unit-tests integration-tests behat ## Run unit, integration and e2e tests
 

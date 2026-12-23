@@ -151,6 +151,10 @@ COPY --link infrastructure/docker/php/conf.d/app.prod.ini /usr/local/etc/php/con
 COPY --link infrastructure/docker/caddy/Caddyfile.prod infrastructure/docker/caddy/Caddyfile.worker /etc/caddy/
 COPY --from=vendor /srv/app /srv/app
 
+# `publish.yml` passes the commit; /version.json answers with it.
+ARG COMMIT_SHA=unknown
+ENV COMMIT_SHA=${COMMIT_SHA}
+
 # Only /tmp is writable in the cluster (read-only root), so everything that is written goes there.
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PHP_INI_DIR=/usr/local/etc/php \

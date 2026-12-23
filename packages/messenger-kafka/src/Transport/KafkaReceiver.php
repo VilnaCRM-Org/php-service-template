@@ -21,6 +21,9 @@ use VilnaCRM\MessengerKafka\Kafka\KafkaRecord;
  */
 final readonly class KafkaReceiver implements ReceiverInterface
 {
+    // In one call, so that a signal still ends the worker soon.
+    private const MOST_INVALID = 100;
+
     private RecordReader $reader;
     private FailedRecordHandler $failures;
 
@@ -42,11 +45,20 @@ final readonly class KafkaReceiver implements ReceiverInterface
      */
     public function get(): array
     {
-        $records = array_filter([$this->reader->next()]);
+        $left = self::MOST_INVALID;
+        do {
+            --$left;
+            $record = $this->reader->next();
+            $envelopes = array_filter([$this->receive($record)]);
+            // The worker sleeps after an empty answer, so records that are no event are passed here.
+            $isDone = in_array(
+                true,
+                [$record === null, $envelopes !== [], $left === 0],
+                true
+            );
+        } while (! $isDone);
 
-        return array_values(
-            array_filter(array_map($this->receive(...), $records))
-        );
+        return $envelopes;
     }
 
     public function ack(Envelope $envelope): void
@@ -73,10 +85,13 @@ final readonly class KafkaReceiver implements ReceiverInterface
     }
 
     /** Returns null for a record that is no event; it becomes a dead letter. */
-    private function receive(KafkaRecord $record): ?Envelope
+    private function receive(?KafkaRecord $record): ?Envelope
     {
         try {
-            return $this->envelope($record);
+            return match ($record) {
+                null => null,
+                default => $this->envelope($record),
+            };
         } catch (InvalidEnvelope $exception) {
             $this->fail($record, Failure::invalid($exception->getMessage()));
 

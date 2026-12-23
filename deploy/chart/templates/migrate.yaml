@@ -35,6 +35,7 @@ spec:
           env:
             - name: APP_ENV
               value: prod
+            {{- include "php-service.originEnv" $ctx | nindent 12 }}
             - name: DB_VERSION
               value: {{ required "vilna-service.config.DB_VERSION is required" $config.DB_VERSION | quote }}
             {{- /* A pooler in transaction mode is no place for DDL. */}}

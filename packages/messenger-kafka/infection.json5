@@ -1,0 +1,14 @@
+{
+  // `make package-static` runs it from the repository root with the Unit suite. What only a real Kafka
+  // or PostgreSQL can test (the Integration suite) is not mutated: each mutant would take minutes.
+  "$schema": "../../vendor/infection/infection/resources/schema.json",
+  "source": {
+    "directories": ["src"]
+  },
+  "phpUnit": {
+    "configDir": "."
+  },
+  "mutators": {
+    "@default": true
+  }
+}

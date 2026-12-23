@@ -30,6 +30,8 @@ final class MessageScrubberTest extends TestCase
             'user 0192f3a0-7c00-7000-8000-0000000000aa',
         ];
         yield 'one line' => ["a\n\tb\x07", 'a b'];
+        yield 'spaces around' => ["  a ", 'a'];
+        yield 'letters of more bytes' => [str_repeat('ї ', 150), trim(str_repeat('ї ', 100)) . ' '];
         yield 'broken text' => ["a\xffb", 'a?b'];
         yield 'length' => [str_repeat('ab ', 100), substr(str_repeat('ab ', 100), 0, 200)];
     }

@@ -15,11 +15,14 @@ the compiled application and no Composer, compiler, test or `.env` file.
 | 8080 | `/ping` | Startup and liveness: the server answers itself, without PHP |
 | 8080 | `/api/health`, `/healthz/ready` | Readiness: 204 when the database, the cache and Kafka answer |
 | 8080 | everything else | The application |
+| 8080 | `/version.json` | The commit of the image, which a promotion waits for |
 | 9090 | `/metrics` | Prometheus metrics of the server; port 8080 has none |
 
-It runs as user 10001 with a read-only root; only `/tmp` is writable. Logs are JSON lines on stdout. An
-application line has `trace_id`, taken from the `traceparent` header of the request or made new, and
-the answer carries it in `X-Trace-Id`. Tokens, passwords and addresses of people are removed.
+It runs as user 10001 with a read-only root; only `/tmp` is writable. Logs are JSON lines: those of
+the server on stdout, those of the application on stderr. An application line has `service`, `env`,
+`trace_id` and `span_id`. The trace id is taken from the `traceparent` header of the request or made new,
+and the answer carries it in `X-Trace-Id`. Tokens, passwords and addresses of people are removed, also from
+the messages of exceptions.
 
 `make check-image` builds the image and checks all of this under the restrictions of the cluster.
 `make scan-image` fails on a critical vulnerability or a secret in it.
@@ -31,7 +34,9 @@ the answer carries it in `X-Trace-Id`. Tokens, passwords and addresses of people
 | `APP_SECRET` | Secret of Symfony |
 | `DB_URL`, `DB_VERSION` | PostgreSQL address with the password, and its major version |
 | `CACHE_DSN` | Valkey address with the password; empty: each pod caches in `/tmp` |
-| `LOG_LEVEL` | Default `notice`. `info` logs whole URLs |
+| `CACHE_PREFIX` | Each key in Valkey begins with it and a colon. The services share one Valkey, and the user of each may use only its own prefix |
+| `SERVICE_NAME`, `SERVICE_ENV` | `service` and `env` of a log line; `SERVICE_ENV` is `test` or `prod` |
+| `LOG_LEVEL` | Default `notice`. `info` adds a line for each request, which the server logs already |
 | `MESSENGER_TRANSPORT_DSN` | `kafka://default` |
 | `KAFKA_*`, `OUTBOX_*`, `CONSUMER_*`, `WORKER_*` | [Kafka](kafka.md#settings) |
 
@@ -47,6 +52,7 @@ library cannot do yet:
 | `workers.yaml`, `worker-metrics.yaml` | The outbox relay and the consumer, with their metrics | S7.5 |
 | `migrate.yaml` | The migration Job | S7.5 |
 | `purge.yaml` | The daily purge of the outbox and of processed marks | S7.5 |
+| `sealed.yaml` | The Secrets in `sealed/<env>/` | The library renders them |
 
 `scripts/ci/check-chart-thin.sh` refuses any other template or kind. `make test-chart` runs the chart
 tests, renders every environment and applies the admission rules of the platform; `CHART_ADMISSION_CHECKER`
@@ -64,6 +70,18 @@ What the chart expects in its namespace. It holds no value of any of them:
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
 `release.yaml` is written only by the release App. Its zeros mean that nothing is released.
+
+### Secrets
+
+A maintainer seals `app-secret` with `kubeseal` and the certificate of the cluster and commits the result
+as `deploy/chart/sealed/<env>/<name>.yaml`, one SealedSecret in a file. The chart renders the files of its
+own environment and refuses any other kind there. The admission rules of the platform do not list the kind
+SealedSecret yet, so `make test-chart` fails with the first file until they do.
+
+### Cache
+
+Each pod caches in its own `/tmp` until `cache.secret` names a Secret with the address of Valkey. Add
+`valkey` to `vilna-service.egress.classes` with it; the chart refuses one without the other.
 
 ## Migrations
 
@@ -91,6 +109,43 @@ the schema only grew, the older code still works.
 The org workflows `release-pr.yml` and `promote.yml` do the rest; this repository has no promote
 workflow.
 
+A promotion to prod reads `/version.json` until every pod answers with the released commit.
+
+## Before the first deploy
+
+The service cannot run on the platform yet. bootstrap-infrastructure has to decide and change first:
+
+1. **Kinds.** The project of a service with `ingress.from: edge` admits no Deployment, Job, CronJob,
+   ServiceMonitor or PrometheusRule, and this chart renders all of them. `make test-chart` prints the
+   list. A service with `ingress.from: api-gateway` may render them, but then the synthetic load does not
+   reach it. The owner decides which of the two changes.
+2. **Secrets behind the edge.** Traefik can read every Secret of a namespace that it routes to, and the
+   owner accepted that only for services without Secrets (ADR-52). This service has some.
+3. **SealedSecret** has to be an allowed kind of the admission rules and of the project.
+4. **Catalog.** The entry `platform/tenancy/tenants/<service>.yaml` needs:
+
+   ```yaml
+   tenant:
+     name: php-service-template
+     team: core
+     ingress:
+       from: edge
+       ports: [8080]
+     scrapePorts: [9090]
+     egress: [databases, kafka] # and valkey, when cache.secret is set
+     kafka: true # refused until S5.3 and S6.5 are done
+     size: small
+     deploy:
+       test: true
+       prod: false
+     syntheticLoad:
+       test: true
+       prod: true
+   ```
+
+5. **Promotion.** `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
+   chart packages must be public, and prod needs the branch `deploy/prod`.
+
 ## Verification
 
 `deploy/verify.yaml` declares how the service is tested: the make target before a publish, the paths
@@ -112,7 +167,7 @@ exist yet. Until then the canary analysis is the only check on a deployed releas
 ## Start a service from the template
 
 1. Replace `php-service-template` and `php_service_template` in `deploy/`, `config/packages/` and
-   `docker-compose*.yml` with the name of the repository; the chart must have that name too.
+   `docker-compose*.yml` and `.env` with the name of the repository; the chart must have that name too.
 2. Name the topic prefix and the topics in `deploy/kafka/topics.yaml` and `config/packages/messenger.yaml`.
 3. Set the database name and the host names of the route in `deploy/chart/values*.yaml`.
 4. Run `make check-deploy` and `make test-chart`.

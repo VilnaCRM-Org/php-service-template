@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Outbox;
 
+use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Domain\Bus\Event\EventBusInterface;
 use App\Shared\Infrastructure\Bus\Event\EventNotRegisteredException;
 use App\Shared\Infrastructure\Outbox\EventTopics;
@@ -58,21 +59,22 @@ final class OutboxEventBusTest extends UnitTestCase
 
         $this->bus(self::TOPICS)->publish($this->event);
 
-        $this->assertSame('template.events.v1', $rows[0]['topic']);
-        $this->assertSame('thing', $rows[0]['record_key']);
+        $this->assertSame('template.events.v1', $rows[0][1]);
+        $this->assertSame('thing', $rows[0][2]);
         $this->assertSame([
             'id' => self::EVENT_ID,
             'type' => 'thing.changed',
             'occurredAt' => '2026-11-14T10:00:00Z',
             'data' => ['thingId' => 'thing'],
-        ], json_decode($rows[0]['payload'], true));
+        ], json_decode($rows[0][4], true));
     }
 
     public function testAnEventForOtherServicesNeedsNoSubscriber(): void
     {
-        $this->connection->expects($this->exactly(2))
-            ->method('executeStatement');
-        $this->withoutSubscriber();
+        $this->connection->expects($this->once())
+            ->method('executeStatement')
+            ->with($this->stringContains('(?, ?, ?, ?, ?, ?), (?'));
+        $this->withoutSubscriber($this->event);
 
         $this->bus(self::TOPICS)->publish($this->event, $this->event);
     }
@@ -89,11 +91,22 @@ final class OutboxEventBusTest extends UnitTestCase
 
     public function testAnInternalEventWithoutASubscriberIsAnError(): void
     {
-        $this->withoutSubscriber();
+        $this->withoutSubscriber($this->event);
 
         $this->expectException(EventNotRegisteredException::class);
 
         $this->bus([])->publish($this->event);
+    }
+
+    public function testAnEventThatASubscriberRaisedStillNeedsItsOwn(): void
+    {
+        $raised = new InternalTestEvent(self::EVENT_ID, null);
+        $this->withoutSubscriber($raised);
+
+        $this->expectException(EventNotRegisteredException::class);
+        $this->expectExceptionMessage(InternalTestEvent::class);
+
+        $this->bus(self::TOPICS)->publish($this->event);
     }
 
     public function testAnEventWithATopicMustNameItsAggregate(): void
@@ -105,10 +118,10 @@ final class OutboxEventBusTest extends UnitTestCase
             ->publish(new InternalTestEvent(self::EVENT_ID, null));
     }
 
-    private function withoutSubscriber(): void
+    private function withoutSubscriber(DomainEvent $missing): void
     {
         $this->subscribers->method('publish')->willThrowException(
-            new EventNotRegisteredException($this->event)
+            new EventNotRegisteredException($missing)
         );
     }
 

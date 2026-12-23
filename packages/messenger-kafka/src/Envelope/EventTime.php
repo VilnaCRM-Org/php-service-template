@@ -11,8 +11,8 @@ final class EventTime
 {
     private const FORMAT = 'Y-m-d\TH:i:s\Z';
     private const RFC_3339 = <<<'REGEX'
-        /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}
-        (?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\z/x
+        /\A(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d
+        (?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/x
         REGEX;
     private const LAST_SECOND = 253402300799;
 
@@ -31,8 +31,13 @@ final class EventTime
     public static function read(string $value): \DateTimeImmutable
     {
         InvalidEnvelope::unless(
-            preg_match(self::RFC_3339, $value) === 1,
+            preg_match(self::RFC_3339, $value, $date) === 1,
             '"occurredAt" is not an RFC 3339 time.'
+        );
+        // PHP would turn 30 February into a day of March.
+        InvalidEnvelope::unless(
+            checkdate((int) $date[2], (int) $date[3], (int) $date[1]),
+            '"occurredAt" is not a day of the calendar.'
         );
 
         try {

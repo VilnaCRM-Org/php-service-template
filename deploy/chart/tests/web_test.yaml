@@ -47,7 +47,7 @@ tests:
       - notExists: { path: data.APP_SECRET }
 
   - it: adds the cache address only when a Secret is named
-    set: { cache.secret: valkey }
+    set: { cache.secret: valkey, vilna-service.egress.classes: [databases, kafka, valkey] }
     documentSelector: { path: kind, value: Rollout }
     asserts:
       - contains:

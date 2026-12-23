@@ -19,6 +19,7 @@ final class RdKafkaSource implements RecordSourceInterface
         RD_KAFKA_RESP_ERR_REBALANCE_IN_PROGRESS,
     ];
 
+    private readonly IdleCheck $idle;
     private ?KafkaConsumer $consumer = null;
 
     /**
@@ -31,12 +32,14 @@ final class RdKafkaSource implements RecordSourceInterface
         private readonly array $topics,
         private readonly LoggerInterface $logger
     ) {
+        $this->idle = new IdleCheck();
     }
 
     public function poll(int $timeoutMs): ?KafkaRecord
     {
         try {
             $message = $this->consumer()->consume($timeoutMs);
+            $this->confirmBroker($message->err);
         } catch (RdKafkaException $exception) {
             throw BrokerUnavailable::because($exception);
         }
@@ -66,6 +69,13 @@ final class RdKafkaSource implements RecordSourceInterface
                 true => $this->reportMove($record),
                 false => throw BrokerUnavailable::because($exception),
             };
+        }
+    }
+
+    private function confirmBroker(int $error): void
+    {
+        if ($error === RD_KAFKA_RESP_ERR__TIMED_OUT) {
+            $this->idle->confirm($this->consumer());
         }
     }
 

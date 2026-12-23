@@ -38,6 +38,9 @@ jobs:
       - name: Check the package
         run: make check-package
 
+      - name: Analyse the package and test its tests
+        run: make package-static
+
       - name: Test the package against Kafka, PostgreSQL and PgBouncer
         run: make package-tests
 

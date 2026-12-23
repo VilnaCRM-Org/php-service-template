@@ -84,6 +84,18 @@ $this->addSql("CREATE TABLE c (d INT NOT NULL)");'
   done
 }
 
+@test "a helper of up() counts, wherever it stands" {
+  helper='private function helper(): void\n{\n$this->addSql("DROP TABLE a");\n}\n'
+  for place in 's/public function up/HELPER&/' 's/^}$/&/; $s/^}$/HELPER}/'; do
+    migration '$this->helper();'
+    sed -i "${place//HELPER/$(printf '%s' "$helper" | sed 's/[&/]/\\&/g')}" "$PROJECT_ROOT/migrations/VersionTest.php"
+    grep -q 'function helper' "$PROJECT_ROOT/migrations/VersionTest.php"
+    run "$checks/check-migrations.sh"
+    assert_failure
+    assert_output --partial 'takes something away'
+  done
+}
+
 @test "a contract migration passes alone and fails together with a change of the code" {
   migration '// Contract phase: 1.2.0
 $this->addSql("ALTER TABLE a DROP COLUMN b");'

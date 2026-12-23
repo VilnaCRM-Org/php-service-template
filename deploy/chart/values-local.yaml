@@ -7,6 +7,7 @@ database:
 vilna-service:
   replicas: 1
   config:
+    SERVICE_ENV: dev
     KAFKA_BOOTSTRAP_SERVERS: kafka.kafka.svc.cluster.local:9093
   metrics:
     serviceMonitor:

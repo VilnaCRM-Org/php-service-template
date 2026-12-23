@@ -12,9 +12,11 @@ use VilnaCRM\MessengerKafka\Envelope\EnvelopeCodec;
 use VilnaCRM\MessengerKafka\Envelope\EventEnvelope;
 use VilnaCRM\MessengerKafka\Event\OutboundEvent;
 use VilnaCRM\MessengerKafka\Exception\InvalidConfiguration;
+use VilnaCRM\MessengerKafka\Kafka\KafkaRecord;
 use VilnaCRM\MessengerKafka\Observability\NullMetrics;
 use VilnaCRM\MessengerKafka\Tests\Double\FixedClock;
 use VilnaCRM\MessengerKafka\Tests\Double\MemoryBroker;
+use VilnaCRM\MessengerKafka\Transport\KafkaRecordStamp;
 use VilnaCRM\MessengerKafka\Transport\KafkaSender;
 use VilnaCRM\MessengerKafka\Transport\KafkaServices;
 use VilnaCRM\MessengerKafka\Transport\KafkaTransportOptionsFactory;
@@ -73,6 +75,18 @@ final class KafkaSenderTest extends TestCase
         $this->assertRefused(
             new Envelope($this->event('core.clicks.v1'), [new RedeliveryStamp(1)])
         );
+    }
+
+    public function testLeavesTheRetryOfAReadRecordToReject(): void
+    {
+        $record = new KafkaRecord('core.events.v1', 0, 1, 'key', 'x');
+        $envelope = new Envelope(new \stdClass(), [
+            new KafkaRecordStamp($record, 'core'),
+            new RedeliveryStamp(1),
+        ]);
+
+        self::assertSame($envelope, $this->sender->send($envelope));
+        self::assertSame([], $this->broker->published);
     }
 
     private function assertRefused(Envelope $envelope): void

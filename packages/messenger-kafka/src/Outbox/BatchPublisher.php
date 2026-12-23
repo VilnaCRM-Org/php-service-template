@@ -7,6 +7,7 @@ namespace VilnaCRM\MessengerKafka\Outbox;
 use Psr\Log\LoggerInterface;
 use VilnaCRM\MessengerKafka\Exception\BrokerUnavailable;
 use VilnaCRM\MessengerKafka\Exception\RecordRefused;
+use VilnaCRM\MessengerKafka\Kafka\OutgoingRecord;
 use VilnaCRM\MessengerKafka\Kafka\RecordPublisherInterface;
 use VilnaCRM\MessengerKafka\Observability\MetricsInterface;
 
@@ -57,16 +58,27 @@ final readonly class BatchPublisher
 
     private function publishRow(OutboxRow $row, BatchResult $result): void
     {
-        if (! $result->isOpen()) {
-            return;
-        }
+        $record = $row->record();
+        match (true) {
+            ! $result->isOpen() => null,
+            $result->isClosed($record->topic) => $result
+                ->addRefused($row->position()),
+            default => $this->send($record, $row->position(), $result),
+        };
+    }
 
+    private function send(
+        OutgoingRecord $record,
+        int $position,
+        BatchResult $result
+    ): void {
         try {
-            $this->publisher->publish($row->record());
-            $result->addPublished($row->position());
+            $this->publisher->publish($record);
+            $result->addPublished($position);
         } catch (RecordRefused | BrokerUnavailable $exception) {
             match ($exception::class) {
-                RecordRefused::class => $result->addRefused($row->position()),
+                RecordRefused::class => $result
+                    ->refuse($position, $record->topic, $exception),
                 BrokerUnavailable::class => $result->interrupt(),
             };
             $this->report($exception);

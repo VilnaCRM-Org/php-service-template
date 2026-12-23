@@ -36,13 +36,18 @@ final readonly class OutboxStore
                   claimed_until
         SQL;
     // Matches only rows that still carry this claim: a relay whose lease ran out changes nothing.
+    // A refused row pauses, twice as long each time and at most 5 minutes. Otherwise rows that Kafka
+    // never takes would fill each batch, and no other row would be sent.
     private const SETTLE = <<<'SQL'
         UPDATE outbox_messages
         SET published_at =
                 CASE WHEN position = ANY(:published::bigint[]) THEN now() END,
             attempts = attempts
                 + (position = ANY(:refused::bigint[]))::int,
-            claim_token = NULL, claimed_until = NULL
+            claim_token = NULL,
+            claimed_until = CASE WHEN position = ANY(:refused::bigint[])
+                THEN now() + make_interval(
+                    secs => least(300, 2 ^ least(attempts, 9))) END
         WHERE position = ANY(:claimed::bigint[]) AND claim_token = :token
           AND claimed_until = :until AND published_at IS NULL
         RETURNING published_at IS NOT NULL AS published

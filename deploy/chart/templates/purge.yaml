@@ -33,6 +33,7 @@ spec:
               env:
                 - name: APP_ENV
                   value: prod
+                {{- include "php-service.originEnv" $ctx | nindent 16 }}
                 - name: DB_VERSION
                   value: {{ $config.DB_VERSION | quote }}
                 {{- include "php-service.databaseEnv" (dict "root" . "host" .Values.database.host) | nindent 16 }}

@@ -20,6 +20,11 @@ final readonly class EventTopics
     {
     }
 
+    public function has(DomainEvent $event): bool
+    {
+        return isset($this->topics[$event::eventName()]);
+    }
+
     /**
      * @return list<OutboundEvent> none for an event that stays in this service
      */

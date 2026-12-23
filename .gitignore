@@ -33,6 +33,9 @@
 /.deptrac.cache
 ###< qossmic/deptrac-shim ###
 
+# deploy/Tiltfile downloads the library chart here.
+/deploy/chart/charts/
+
 ###> super-linter/super-linter ###
 super-linter-output
 super-linter.log

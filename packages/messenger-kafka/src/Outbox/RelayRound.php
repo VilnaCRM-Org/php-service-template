@@ -30,7 +30,7 @@ final class RelayRound
         try {
             $published = $this->relay->relay($batch);
             $this->countBacklog();
-            $this->metrics->polled();
+            $this->metrics->alive();
         } catch (DbalException $exception) {
             // No sign of life in this round: when it lasts, the pod is started again.
             $this->logger->error(

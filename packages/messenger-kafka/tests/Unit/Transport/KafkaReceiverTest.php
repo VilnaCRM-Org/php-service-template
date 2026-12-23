@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace VilnaCRM\MessengerKafka\Tests\Unit\Transport;
 
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
@@ -18,6 +17,7 @@ use VilnaCRM\MessengerKafka\Kafka\KafkaRecord;
 use VilnaCRM\MessengerKafka\Observability\SnapshotMetrics;
 use VilnaCRM\MessengerKafka\Tests\Double\FixedClock;
 use VilnaCRM\MessengerKafka\Tests\Double\MemoryBroker;
+use VilnaCRM\MessengerKafka\Tests\Double\MemoryLogger;
 use VilnaCRM\MessengerKafka\Transport\KafkaReceiver;
 use VilnaCRM\MessengerKafka\Transport\KafkaServices;
 use VilnaCRM\MessengerKafka\Transport\KafkaTransportOptionsFactory;
@@ -29,12 +29,14 @@ final class KafkaReceiverTest extends TestCase
 
     private MemoryBroker $broker;
     private FixedClock $clock;
+    private MemoryLogger $logger;
     private SnapshotMetrics $metrics;
     private KafkaReceiver $receiver;
 
     protected function setUp(): void
     {
         $this->broker = new MemoryBroker();
+        $this->logger = new MemoryLogger();
         $this->clock = new FixedClock();
         $this->metrics = new SnapshotMetrics($this->clock, 'svc');
         $this->receiver = new KafkaReceiver(
@@ -44,7 +46,7 @@ final class KafkaReceiverTest extends TestCase
                 new EnvelopeCodec(),
                 $this->metrics,
                 $this->clock,
-                new NullLogger()
+                $this->logger
             ),
             KafkaTransportOptionsFactory::create(['topic' => self::TOPIC, 'consumer_group' => 'svc']),
             new TopicDeadLetterStore($this->broker, self::TOPIC . '.dlq')
@@ -90,7 +92,7 @@ final class KafkaReceiverTest extends TestCase
 
     public function testStoresTheLastFailedAttemptAsADeadLetter(): void
     {
-        $record = $this->record(['x-attempts' => '2'], self::TOPIC . '.retry');
+        $record = $this->record(['x-attempts' => '2', 'x-event-id' => 'e'], self::TOPIC . '.retry');
         $this->clock->ms += self::DELAY_MS;
         $failure = new \RuntimeException('no route to jane@example.com');
         $this->receiver->reject($this->failed($this->receive($record), $failure));
@@ -101,7 +103,12 @@ final class KafkaReceiverTest extends TestCase
         self::assertSame('transient', $dead->headers['x-error-class']);
         self::assertSame('no route to [redacted]', $dead->headers['x-error-message']);
         self::assertSame(self::TOPIC, $dead->headers['x-original-topic']);
+        self::assertSame('e', $dead->headers['x-event-id']);
         self::assertStringContainsString('svc_consumer_messages_failed_total', $this->metrics->render());
+        self::assertSame([[
+            'A message was stored as a dead letter.',
+            ['topic' => self::TOPIC, 'event_id' => 'e', 'class' => 'transient', 'attempts' => 3],
+        ]], $this->logger->lines);
     }
 
     public function testStoresAPermanentFailureAtOnce(): void
@@ -141,6 +148,84 @@ final class KafkaReceiverTest extends TestCase
         self::assertCount(1, $this->broker->incoming);
     }
 
+    public function testATimeStampFromTheFutureDoesNotMakeThePauseLonger(): void
+    {
+        $record = $this->record(['x-attempts' => '1'], self::TOPIC . '.retry');
+        $this->clock->ms -= 86400000;
+        $this->broker->incoming = [$record];
+
+        self::assertSame([], $this->receiver->get());
+        $this->clock->ms += self::DELAY_MS;
+        self::assertCount(1, $this->receiver->get());
+    }
+
+    public function testOnlyTheOwnRetryTopicCountsAttempts(): void
+    {
+        $this->receiver->reject($this->failed(
+            $this->receive($this->record(['x-attempts' => '99'])),
+            new \RuntimeException('x')
+        ));
+
+        self::assertSame(self::TOPIC . '.retry', $this->broker->published[0]->topic);
+        self::assertSame('1', $this->broker->published[0]->headers['x-attempts']);
+    }
+
+    /**
+     * @dataProvider wrongAttempts
+     */
+    public function testAHeaderThatIsNoCountMeansNoAttempt(string $attempts): void
+    {
+        self::assertSame(0, $this->record(['x-attempts' => $attempts])->attempts());
+        self::assertSame(2147483646, $this->record(['x-attempts' => '2147483646'])->attempts());
+    }
+
+    /**
+     * @return iterable<array{string}>
+     */
+    public static function wrongAttempts(): iterable
+    {
+        return [['-1'], ['x'], ['2147483648'], [''], ['1.5'], ['2147483647'], ['99999999999999999999']];
+    }
+
+    public function testInvalidRecordsDoNotHoldBackTheNextEvent(): void
+    {
+        $garbage = new KafkaRecord(self::TOPIC, 0, 7, null, 'garbage');
+        $this->broker->incoming = [...array_fill(0, 99, $garbage), $this->record()];
+
+        self::assertCount(1, $this->receiver->get());
+        self::assertCount(99, $this->broker->committed);
+    }
+
+    public function testInvalidRecordsDoNotHoldBackASignal(): void
+    {
+        $this->broker->incoming = array_fill(0, 101, new KafkaRecord(self::TOPIC, 0, 7, null, 'x'));
+
+        self::assertSame([], $this->receiver->get());
+        self::assertCount(1, $this->broker->incoming);
+    }
+
+    /** One record can be overtaken by later ones of its key: this is what the README tells handlers. */
+    public function testARetriedEventComesAfterLaterOnesOfItsKey(): void
+    {
+        $first = $this->record();
+        $second = $this->record(['x-event-id' => 'second']);
+        $this->receiver->reject($this->failed($this->receive($first), new \RuntimeException('x')));
+        $this->receiver->ack($this->receive($second));
+        $retry = $this->broker->published[0];
+        $this->receive(new KafkaRecord(
+            $retry->topic,
+            0,
+            1,
+            $retry->key,
+            $retry->payload,
+            $retry->headers,
+            $this->clock->ms - self::DELAY_MS
+        ));
+
+        self::assertSame([$first, $second], $this->broker->committed);
+        self::assertSame($first->key, $retry->key);
+    }
+
     public function testDoesNotCommitWhenTheBrokerIsAway(): void
     {
         $envelope = $this->failed($this->receive($this->record()), new \RuntimeException('x'));
@@ -172,7 +257,9 @@ final class KafkaReceiverTest extends TestCase
 
         self::assertSame([], [...$this->receiver->get()]);
         self::assertStringNotContainsString('last_poll', $this->metrics->render());
+        self::assertSame([['The consumer could not poll: {error}', ['error' => 'away']]], $this->logger->lines);
         self::assertCount(1, [...$this->receiver->get()]);
+        self::assertStringContainsString('last_poll', $this->metrics->render());
     }
 
     private function receive(KafkaRecord $record): Envelope

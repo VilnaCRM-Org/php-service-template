@@ -21,9 +21,10 @@ removes+='|ALTER +(COLUMN +)?[^ ]+ +(SET +DATA +)?TYPE|SET +NOT +NULL|ADD +(COLU
 removes+='|->(drop(Table|Column)|rename(Table|Column)|(change|modify)Column)'
 failed=0
 
-# The body of up(), one line for each statement, without comments.
+# The whole class without the bodies of these three methods, because up() may call any other one. One
+# line for each statement, without comments.
 statements() {
-  awk '/function +up *\(/ { on = 1 } /function +(down|getDescription|isTransactional) *\(/ { on = 0 } on' "$1" |
+  awk '/function +[A-Za-z0-9_]+ *\(/ { off = /function +(down|getDescription|isTransactional) *\(/ } !off' "$1" |
     sed -E 's#^[[:space:]]*(//|\*|--).*$##' | tr '\n' ' ' | tr ';' '\n' | tr -s ' '
 }
 

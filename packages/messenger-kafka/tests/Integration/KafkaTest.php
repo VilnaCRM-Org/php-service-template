@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace VilnaCRM\MessengerKafka\Tests\Integration;
 
 use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Messenger\Event\WorkerRunningEvent;
 use Symfony\Component\Messenger\EventListener\AddErrorDetailsStampListener;
+use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
+use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Handler\HandlersLocator;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
+use Symfony\Component\Messenger\Retry\MultiplierRetryStrategy;
+use Symfony\Component\Messenger\Retry\RetryStrategyInterface;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\Messenger\Transport\TransportInterface;
 use Symfony\Component\Messenger\Worker;
@@ -23,6 +28,7 @@ use VilnaCRM\MessengerKafka\Exception\BrokerUnavailable;
 use VilnaCRM\MessengerKafka\Exception\RecordRefused;
 use VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware;
 use VilnaCRM\MessengerKafka\Idempotency\ProcessedMessages;
+use VilnaCRM\MessengerKafka\Kafka\KafkaConfig;
 use VilnaCRM\MessengerKafka\Kafka\KafkaRecord;
 use VilnaCRM\MessengerKafka\Kafka\OutgoingRecord;
 use VilnaCRM\MessengerKafka\Kafka\RdKafkaBrokerProbe;
@@ -110,6 +116,36 @@ final class KafkaTest extends IntegrationTestCase
         self::assertSame(self::TOPIC, $dead->headers['x-original-topic']);
     }
 
+    /** Messenger retries this exception by itself, whatever `max_retries` is. */
+    public function testARecoverableFailureTakesTheRetryTopicToo(): void
+    {
+        $this->publish(self::event($this->key));
+
+        $this->consume(2, function (): void {
+            $this->handled[] = 'attempt';
+            if (count($this->handled) === 1) {
+                throw new RecoverableMessageHandlingException('later');
+            }
+        });
+
+        self::assertSame(['attempt', 'attempt'], $this->handled);
+    }
+
+    public function testAnIdleConsumerNoticesThatTheBrokerIsAway(): void
+    {
+        $topics = [self::TOPIC];
+        $idle = $this->sources(self::kafka())->create($this->group, $topics);
+        $away = $this->sources(self::kafka(1000, 'localhost:1'))->create($this->group, $topics);
+        $deadline = time() + self::SECONDS;
+        while ($idle->poll(500) !== null && time() < $deadline) {
+            // The topic keeps the records of earlier runs.
+        }
+
+        self::assertNull($idle->poll(100));
+        $this->expectException(BrokerUnavailable::class);
+        $away->poll(100);
+    }
+
     public function testAMissingTopicIsRefusedAndAnUnreachableBrokerIsNot(): void
     {
         $missing = new OutgoingRecord('template.missing.v1', 'k', 'x');
@@ -119,6 +155,7 @@ final class KafkaTest extends IntegrationTestCase
             self::fail('The topic must not be created.');
         } catch (RecordRefused $exception) {
             self::assertStringContainsString('template.missing.v1', $exception->getMessage());
+            self::assertTrue($exception->concernsTopic());
         }
 
         $away = new RdKafkaPublisher(self::kafka(1000, 'localhost:1'), self::conf());
@@ -139,6 +176,11 @@ final class KafkaTest extends IntegrationTestCase
         return new RdKafkaPublisher(self::kafka(), self::conf());
     }
 
+    private function sources(KafkaConfig $config): RdKafkaSourceFactory
+    {
+        return new RdKafkaSourceFactory($config, self::conf(), new NullLogger());
+    }
+
     private function publish(OutboundEvent $event): void
     {
         $this->publisher()->publish((new OutboundRecordFactory(new EnvelopeCodec()))->create($event));
@@ -156,6 +198,11 @@ final class KafkaTest extends IntegrationTestCase
         };
         $dispatcher = new EventDispatcher();
         $dispatcher->addSubscriber(new AddErrorDetailsStampListener());
+        $transport = $this->transport();
+        $dispatcher->addSubscriber(new SendFailedMessageForRetryListener(
+            new ServiceLocator(['events' => static fn (): TransportInterface => $transport]),
+            new ServiceLocator(['events' => static fn (): RetryStrategyInterface => new MultiplierRetryStrategy(0)])
+        ));
         $deadline = time() + self::SECONDS;
         $dispatcher->addListener(
             WorkerRunningEvent::class,
@@ -170,7 +217,7 @@ final class KafkaTest extends IntegrationTestCase
             new HandleMessageMiddleware(new HandlersLocator([InboundEvent::class => [$handleOwn]])),
         ]);
 
-        (new Worker([$this->transport()], $bus, $dispatcher))->run();
+        (new Worker(['events' => $transport], $bus, $dispatcher))->run();
 
         self::assertSame($count, $seen);
     }
@@ -179,7 +226,7 @@ final class KafkaTest extends IntegrationTestCase
     {
         $services = new KafkaServices(
             $this->publisher(),
-            new RdKafkaSourceFactory(self::kafka(), self::conf(), new NullLogger()),
+            $this->sources(self::kafka()),
             new EnvelopeCodec(),
             new NullMetrics(),
             self::clockThatRuns(),
@@ -196,8 +243,7 @@ final class KafkaTest extends IntegrationTestCase
 
     private function find(string $topic): KafkaRecord
     {
-        $source = (new RdKafkaSourceFactory(self::kafka(), self::conf(), new NullLogger()))
-            ->create($this->group . '-find', [$topic]);
+        $source = $this->sources(self::kafka())->create($this->group . '-find', [$topic]);
         for ($deadline = time() + self::SECONDS; time() < $deadline;) {
             $record = $source->poll(500);
             if ($record?->key === $this->key) {

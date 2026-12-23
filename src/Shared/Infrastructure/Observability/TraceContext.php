@@ -14,6 +14,7 @@ final class TraceContext
         REGEX;
 
     private string $traceId;
+    private string $spanId;
 
     public function __construct()
     {
@@ -25,10 +26,17 @@ final class TraceContext
     {
         preg_match(self::TRACEPARENT, (string) $traceparent, $matches);
         $this->traceId = $matches[1] ?? bin2hex(random_bytes(16));
+        $this->spanId = bin2hex(random_bytes(8));
     }
 
     public function traceId(): string
     {
         return $this->traceId;
+    }
+
+    /** The part of the trace that this service does. */
+    public function spanId(): string
+    {
+        return $this->spanId;
     }
 }

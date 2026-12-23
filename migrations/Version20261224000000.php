@@ -20,6 +20,7 @@ final class Version20261224000000 extends AbstractMigration
         $this->indexOutbox();
         $this->createProcessedMessages();
         $this->createDeadLetters();
+        $this->tuneTables();
     }
 
     public function down(Schema $schema): void
@@ -102,6 +103,26 @@ final class Version20261224000000 extends AbstractMigration
                 failed_at TIMESTAMPTZ NOT NULL,
                 CONSTRAINT kafka_dead_letters_pkey
                     PRIMARY KEY (source_topic, source_partition, source_offset)
+            )
+            SQL);
+    }
+
+    private function tuneTables(): void
+    {
+        $this->addSql(<<<'SQL'
+            ALTER TABLE outbox_messages SET (
+                fillfactor = 85,
+                autovacuum_vacuum_scale_factor = 0.02,
+                autovacuum_vacuum_threshold = 5000,
+                autovacuum_vacuum_insert_scale_factor = 0.02,
+                autovacuum_analyze_scale_factor = 0,
+                autovacuum_analyze_threshold = 5000
+            )
+            SQL);
+        $this->addSql(<<<'SQL'
+            ALTER TABLE processed_messages SET (
+                autovacuum_vacuum_scale_factor = 0.02,
+                autovacuum_vacuum_threshold = 5000
             )
             SQL);
     }

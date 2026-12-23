@@ -18,7 +18,7 @@ final readonly class InboundEventDispatcher
     {
         $type = $event->envelope->type;
         $interested = array_filter(
-            [...$this->handlers],
+            iterator_to_array($this->handlers, false),
             static fn (InboundEventHandlerInterface $handler): bool => in_array(
                 $type,
                 $handler::eventTypes(),

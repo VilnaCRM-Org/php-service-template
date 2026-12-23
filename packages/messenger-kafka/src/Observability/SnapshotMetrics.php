@@ -31,8 +31,14 @@ final class SnapshotMetrics implements MetricsInterface
 
     public function polled(): void
     {
+        $this->values['consumer_last_poll_timestamp_seconds'] =
+            $this->clock->now()->getTimestamp();
+        $this->alive();
+    }
+
+    public function alive(): void
+    {
         $now = $this->clock->now()->getTimestamp();
-        $this->values['consumer_last_poll_timestamp_seconds'] = $now;
         if ($now === $this->writtenAt) {
             return;
         }

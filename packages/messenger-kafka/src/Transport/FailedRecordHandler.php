@@ -22,7 +22,7 @@ final readonly class FailedRecordHandler
 
     public function handle(KafkaRecord $record, Failure $failure): void
     {
-        $attempts = $record->attempts() + 1;
+        $attempts = $this->options->attemptsOf($record) + 1;
         match (true) {
             $attempts >= $this->options->maxAttempts,
             ! $failure->isTransient() => $this

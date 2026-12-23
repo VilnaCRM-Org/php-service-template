@@ -7,7 +7,10 @@ namespace VilnaCRM\MessengerKafka\Observability;
 /** What a worker reports. The names are those of the Rust services, with the prefix of this one. */
 interface MetricsInterface
 {
-    /** The worker did a round. Also its sign of life. */
+    /** The worker runs, whatever Kafka does. The liveness probe looks at this. */
+    public function alive(): void;
+
+    /** Kafka answered the consumer, with or without a record. Also a sign of life. */
     public function polled(): void;
 
     public function consumed(string $topic): void;

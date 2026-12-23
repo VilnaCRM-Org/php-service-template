@@ -29,10 +29,11 @@ service="$(awk '$1 == "name:" { print $2; exit }' "$source_chart/Chart.yaml")"
 version="$(awk '$1 == "-" && $2 == "name:" { found = ($3 == "vilna-service") }
   found && $1 == "version:" { print $2; exit }' "$source_chart/Chart.yaml")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Chart.yaml must pin an exact vilna-service version, got '$version'"
-[ ! -e "$source_chart/charts" ] || fail "deploy/chart/charts must not exist: the library is resolved in a temporary copy"
 
 chart="$workdir/$service"
 cp -R "$source_chart" "$chart"
+# Tilt leaves the library there; this check fetches its own.
+rm -rf "$chart/charts"
 
 digest="$(cat "$source_chart/vilna-service.digest")"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "vilna-service $version has no recorded digest ('$digest')"
@@ -58,6 +59,11 @@ image=(--set "vilna-service.image.digest=sha256:$(printf 'ab%.0s' $(seq 32))")
 # helm-unittest reads the tests from the chart; the packaged chart leaves them out.
 "$helm" unittest "$chart"
 
+# What the AppProject of a service behind the edge admits (EDGE_WHITELIST in
+# scripts/platform_tenancy.py of bootstrap-infrastructure). Anything else needs a decision of the owner
+# before the first deploy (docs/deployment.md, "Before the first deploy").
+edge_kinds=' AnalysisTemplate ConfigMap HTTPRoute HorizontalPodAutoscaler PodDisruptionBudget Rollout Service ServiceAccount '
+
 for environment in local test prod; do
   namespace="$service"
   [ "$environment" != test ] || namespace="$service-test"
@@ -68,6 +74,22 @@ for environment in local test prod; do
     python3 "$CHART_ADMISSION_CHECKER" check "$output/$environment.yaml" --namespace "$namespace"
     echo "ok  $environment passes the admission rules"
   fi
+  others="$(sed -nE 's/^kind: "?([A-Za-z]+)"?$/\1/p' "$output/$environment.yaml" | sort -u |
+    while read -r kind; do [[ "$edge_kinds" == *" $kind "* ]] || printf ' %s' "$kind"; done)"
+  [ -z "$others" ] || echo "NOTE: the project of a service behind the edge does not admit from $environment:$others"
 done
+
+# A sealed Secret goes only into the render of its own environment.
+mkdir -p "$chart/sealed/test"
+printf 'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: example\n' \
+  > "$chart/sealed/test/example.yaml"
+render() {
+  "$helm" template "$service" "$chart" -f "$chart/values-$1.yaml" "${image[@]}"
+}
+grep -q '^kind: SealedSecret$' <<< "$(render test)" || fail "sealed/test is not in the render of test"
+! grep -q '^kind: SealedSecret$' <<< "$(render prod)" || fail "sealed/test is in the render of prod"
+printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: example\n' > "$chart/sealed/test/example.yaml"
+! render test > /dev/null 2>&1 || fail "a plain Secret in sealed/test is rendered"
+echo "ok  sealed Secrets"
 
 echo "test-chart: passed"

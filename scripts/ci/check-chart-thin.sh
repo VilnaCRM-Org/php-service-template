@@ -19,6 +19,7 @@ declare -A allowed=(
   [all.yaml]=''
   [migrate.yaml]='Job'
   [purge.yaml]='CronJob'
+  [sealed.yaml]=''
   [worker-metrics.yaml]='Service ServiceMonitor'
   [workers.yaml]='Deployment'
 )

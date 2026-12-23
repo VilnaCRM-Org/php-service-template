@@ -1,7 +1,7 @@
 {{/*
 What the library chart vilna-service 0.8.0 does not have yet: credentials from Secrets, worker
 Deployments, the migration Job and the CA of Kafka (S7.5 and S7.6 of bootstrap-infrastructure). When
-the library has them, this file and workloads.yaml go away (docs/deployment.md, "Chart").
+the library has them, this file and the templates next to all.yaml go away (docs/deployment.md, "Chart").
 */}}
 {{- define "php-service.v" -}}
 {{- toYaml (index .Values "vilna-service") -}}
@@ -62,6 +62,15 @@ must therefore have only letters and digits. Receives "root" and "host".
   value: {{ printf "postgresql://$(DB_USER):$(DB_PASSWORD)@%s:%d/%s?sslmode=require" .host (int $db.port) $db.name | quote }}
 {{- end -}}
 
+{{/* What a log line says about its origin; the other pods have it from the ConfigMap. Receives "root". */}}
+{{- define "php-service.originEnv" -}}
+{{- $config := (index .root.Values "vilna-service").config -}}
+- name: SERVICE_NAME
+  value: {{ $config.SERVICE_NAME | quote }}
+- name: SERVICE_ENV
+  value: {{ $config.SERVICE_ENV | quote }}
+{{- end -}}
+
 {{/* The credentials of the web pods and the workers, one key at a time. Receives "root". */}}
 {{- define "php-service.secretEnv" -}}
 {{- $values := .root.Values -}}
@@ -79,6 +88,9 @@ must therefore have only letters and digits. Receives "root" and "host".
 - name: KAFKA_CA_FILE
   value: /etc/kafka-ca/ca.crt
 {{- with $values.cache.secret }}
+{{- if not (has "valkey" (index $values "vilna-service").egress.classes) -}}
+{{- fail "cache.secret needs the class `valkey` in vilna-service.egress.classes: without it no pod reaches Valkey" -}}
+{{- end }}
 - name: CACHE_DSN
   valueFrom:
     secretKeyRef:

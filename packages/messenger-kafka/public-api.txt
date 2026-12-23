@@ -48,6 +48,7 @@ class VilnaCRM\MessengerKafka\Exception\RecordRefused is Stringable
 class VilnaCRM\MessengerKafka\Exception\RecordRefused is Symfony\Component\Messenger\Exception\ExceptionInterface
 class VilnaCRM\MessengerKafka\Exception\RecordRefused is Symfony\Component\Messenger\Exception\TransportException
 class VilnaCRM\MessengerKafka\Exception\RecordRefused is Throwable
+class VilnaCRM\MessengerKafka\Exception\RecordRefused method concernsTopic(): bool
 class VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware
 class VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware is Symfony\Component\Messenger\Middleware\MiddlewareInterface
 class VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware method handle(Symfony\Component\Messenger\Envelope $envelope, Symfony\Component\Messenger\Middleware\StackInterface $stack): Symfony\Component\Messenger\Envelope
@@ -87,6 +88,7 @@ interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface static meth
 interface VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface
 interface VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface method check(): void
 interface VilnaCRM\MessengerKafka\Observability\MetricsInterface
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method alive(): void
 interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method consumed(string $topic): void
 interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method failed(string $topic): void
 interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method outboxBacklog(int $pending, float $oldestAge): void
@@ -99,6 +101,8 @@ metric <prefix>_consumer_messages_failed_total
 metric <prefix>_outbox_oldest_age_seconds
 metric <prefix>_outbox_pending
 metric <prefix>_outbox_publish_failures_total
+table ALTER TABLE outbox_messages SET ( fillfactor = 85, autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 5000, autovacuum_vacuum_insert_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 5000 )
+table ALTER TABLE processed_messages SET ( autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 5000 )
 table CREATE INDEX outbox_messages_pending_idx ON outbox_messages (position) WHERE published_at IS NULL
 table CREATE INDEX outbox_messages_pending_key_idx ON outbox_messages (record_key, position) WHERE published_at IS NULL
 table CREATE INDEX outbox_messages_published_at_idx ON outbox_messages (published_at) WHERE published_at IS NOT NULL

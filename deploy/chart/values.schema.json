@@ -273,12 +273,15 @@
           "type": "object",
           "required": [
             "APP_ENV",
+            "CACHE_PREFIX",
             "DB_VERSION",
             "KAFKA_BOOTSTRAP_SERVERS",
             "KAFKA_CLIENT_ID",
             "KAFKA_SASL_USERNAME",
             "KAFKA_SECURITY_PROTOCOL",
-            "MESSENGER_TRANSPORT_DSN"
+            "MESSENGER_TRANSPORT_DSN",
+            "SERVICE_ENV",
+            "SERVICE_NAME"
           ],
           "properties": {
             "APP_ENV": {
@@ -292,12 +295,30 @@
             },
             "KAFKA_REQUIRE_ENCRYPTION": false,
             "DB_URL": false,
-            "CACHE_DSN": false
+            "CACHE_DSN": false,
+            "SERVICE_ENV": {
+              "enum": [
+                "dev",
+                "test",
+                "prod"
+              ]
+            },
+            "CACHE_PREFIX": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            }
           },
           "propertyNames": {
-            "not": {
-              "pattern": "PASSWORD|SECRET|TOKEN|PRIVATE"
-            }
+            "anyOf": [
+              {
+                "const": "MESSENGER_TRANSPORT_DSN"
+              },
+              {
+                "not": {
+                  "pattern": "PASSW|SECRET|TOKEN|PRIVATE|KEY|CREDENTIAL|DSN$|URL$"
+                }
+              }
+            ]
           }
         },
         "metrics": {

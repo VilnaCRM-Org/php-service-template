@@ -18,10 +18,19 @@ The record is the one that the Rust services write and read
 }
 ```
 
-The key is the id of the aggregate, which keeps its events in order. A payload has at most 65536 bytes
+The key is the id of the aggregate. A payload has at most 65536 bytes
 and no member whose name contains `email`, `token`, `password` or `secret`: other services ask the owner
 of the data. The headers `x-event-id`, `x-event-type`, `x-attempts` and `x-original-topic` carry what a
 retry needs, and a dead letter also has `x-error-class` and `x-error-message`.
+
+## Order
+
+The events of one key are written to a topic in the order of the outbox, and a topic keeps that order. A
+**retry does not**: an event that failed waits in the retry topic while later events of its key are
+handled. The envelope has no version of the aggregate, as in the Rust services. So a handler that keeps
+state must compare: store `occurredAt` of the last event that it applied and skip an older one, or read
+the current state from the owner. `occurredAt` has whole seconds, so let equal times pass, or put a
+version into `data`.
 
 ## Publish an event
 
@@ -34,7 +43,9 @@ retry needs, and a dead letter also has `x-error-class` and `x-error-message`.
 ## Outbox
 
 `messenger-kafka:outbox:relay` sends the stored events. Several relays may run: each claims a batch for
-30 seconds, and the events of one key stay in order. A crash after the send repeats the event with the
+30 seconds, and the events of one key are sent in order. A row that Kafka refuses, for example because its
+topic does not exist, is tried again after a pause that grows from one second to five minutes, and holds
+back only later events of its key. A crash after the send repeats the event with the
 same id, so a consumer must be idempotent.
 
 Alert `OutboxNotPublished`: the relay does not run, or Kafka refuses it. Look at the logs of the pod
@@ -48,8 +59,14 @@ effect outside the database, such as a mail, can still happen twice after a cras
 
 The offset is committed after the handler. Autoscaling is off: more pods than partitions do nothing.
 
-Alert `ConsumerNotPolling`: the pod hangs or cannot reach Kafka; the liveness probe restarts it after
-`maxSilenceSeconds`.
+One consumer reads the topic and its retry topic. While a record of the retry topic waits for its pause, at
+most `KAFKA_RETRY_DELAY_MS`, nothing else is handled, so a failure can delay later events by that time.
+Lower the delay when that is too long, or raise the number of consumers up to the number of partitions.
+
+Alert `ConsumerNotPolling`: no consumer had an answer from Kafka for ten minutes. Look for `The consumer
+could not poll` in the logs of the pod `…-consumer`: then Kafka is away or refuses the login, and the
+consumer goes on by itself afterwards. Without that line the pod hangs; the liveness probe restarts it
+after `maxSilenceSeconds`.
 
 ## Dead letters
 
@@ -90,10 +107,12 @@ the configuration. Every topic has a `.retry` topic with the same number of part
 ## Tests
 
 ```bash
+make package-static
 make package-tests
 ```
 
-It runs the package against a real Kafka, PostgreSQL and PgBouncer in Docker Compose.
+The first runs Psalm and the mutation tests. The second runs the package against a real Kafka, PostgreSQL
+and PgBouncer in Docker Compose.
 
 ## Releases
 
@@ -101,13 +120,16 @@ The package has its own version, in its `CHANGELOG.md`. `public-api.txt` lists w
 on. After a change of it, run `make package-api`; `make check-package` fails when a change breaks a
 service and the version does not say so.
 
-To release: set the version in the changelog and in `composer.json`, merge, and tag the merge commit
-`messenger-kafka/v<version>`. `package-release.yml` checks it and pushes the package with its history to
-the split repository `VilnaCRM-Org/php-messenger-kafka`, from which the services install it.
+To release: set the version in the changelog and in `composer.json`, merge, tag the merge commit
+`messenger-kafka/v<version>`, and start the workflow `package release` on `main` with that tag. It checks
+the tagged commit and pushes the package with its history to the split repository
+`VilnaCRM-Org/php-messenger-kafka`, from which the services install it. It runs on `main` and not on the
+tag, so that only a merged workflow can use the key.
 
 Nothing was released yet. The owner first:
 
 1. creates the public repository `VilnaCRM-Org/php-messenger-kafka`,
 2. adds a deploy key with write access to it,
-3. creates the environment `package-release` here, for tags `messenger-kafka/v*` only, with the private
-   key as the secret `PACKAGE_SPLIT_DEPLOY_KEY`.
+3. creates the environment `package-release` here, for the branch `main` only (no tags) and with a required
+   reviewer, with the private key as the secret `PACKAGE_SPLIT_DEPLOY_KEY`,
+4. adds a tag ruleset, so that only maintainers create `messenger-kafka/v*` and nobody moves one.

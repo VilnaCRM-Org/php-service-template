@@ -61,6 +61,7 @@ jobs:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
       chart: deploy/chart
+      build-args: COMMIT_SHA=${{ github.sha }}
     # The key exists only in this repository's environment `publish`, which admits only `main`. Never
     # create these two as repository or organisation secrets: a workflow of any branch could read
     # them. Both lines stay, because GitHub gives a called workflow an environment secret only if the
@@ -138,4 +139,4 @@ jobs:
         run: |
           set -euo pipefail
           docker pull --platform "$PLATFORM" "${IMAGE}@${DIGEST}"
-          scripts/ci/check-image.sh "${IMAGE}@${DIGEST}"
+          scripts/ci/check-image.sh "${IMAGE}@${DIGEST}" "$GITHUB_SHA"

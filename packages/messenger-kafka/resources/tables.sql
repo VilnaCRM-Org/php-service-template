@@ -52,3 +52,19 @@ CREATE TABLE kafka_dead_letters (
     CONSTRAINT kafka_dead_letters_pkey
         PRIMARY KEY (source_topic, source_partition, source_offset)
 );
+
+-- Both tables change all the time. The claim of the relay is fast only while the statistics know how
+-- many rows are pending, so a fixed number of changes refreshes them, however large the table is.
+ALTER TABLE outbox_messages SET (
+    fillfactor = 85,
+    autovacuum_vacuum_scale_factor = 0.02,
+    autovacuum_vacuum_threshold = 5000,
+    autovacuum_vacuum_insert_scale_factor = 0.02,
+    autovacuum_analyze_scale_factor = 0,
+    autovacuum_analyze_threshold = 5000
+);
+
+ALTER TABLE processed_messages SET (
+    autovacuum_vacuum_scale_factor = 0.02,
+    autovacuum_vacuum_threshold = 5000
+);

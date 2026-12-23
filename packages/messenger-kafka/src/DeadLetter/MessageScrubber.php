@@ -31,10 +31,14 @@ final class MessageScrubber
 
     private static function word(string $word): string
     {
-        return match (1) {
-            preg_match(self::SECRET, $word),
-            preg_match(self::TOKEN, $word) => self::REDACTED,
-            default => $word,
+        $matches = array_filter(
+            [self::SECRET, self::TOKEN],
+            static fn (string $rule): bool => preg_match($rule, $word) === 1
+        );
+
+        return match ($matches) {
+            [] => $word,
+            default => self::REDACTED,
         };
     }
 }

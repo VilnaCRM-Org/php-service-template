@@ -8,7 +8,7 @@ use App\Shared\Domain\Bus\Event\DomainEvent;
 
 final class EventNotRegisteredException extends \RuntimeException
 {
-    public function __construct(DomainEvent $event)
+    public function __construct(public readonly DomainEvent $event)
     {
         $eventClass = $event::class;
 

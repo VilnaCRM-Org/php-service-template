@@ -114,6 +114,59 @@ final class OutboxTest extends IntegrationTestCase
         );
     }
 
+    public function testRowsOfAMissingTopicDoNotHoldBackOthers(): void
+    {
+        $this->store(
+            self::event('a', topic: 'template.missing.v1'),
+            self::event('b', topic: 'template.missing.v1'),
+            self::event('c')
+        );
+        $this->broker->failures = [new RecordRefused('no topic', RD_KAFKA_RESP_ERR__UNKNOWN_TOPIC)];
+
+        // The second row of the topic is not tried at all.
+        self::assertSame(0, $this->relay->relay(2));
+        self::assertSame([], $this->broker->failures);
+        self::assertSame(1, $this->relay->relay(2));
+        self::assertSame(['c'], array_column($this->broker->published, 'key'));
+        self::assertSame(0, $this->relay->relay(2));
+
+        // The pause has an end.
+        $this->connection->executeStatement(
+            "UPDATE outbox_messages SET claimed_until = claimed_until - interval '1 second'"
+        );
+        self::assertSame(2, $this->relay->relay(2));
+    }
+
+    public function testThePauseOfARefusedRowGrowsToFiveMinutes(): void
+    {
+        $this->store(self::event('a'));
+        $pauses = [];
+        foreach ([0, 3, 9, 2000] as $attempts) {
+            $this->connection->executeStatement(
+                'UPDATE outbox_messages SET claimed_until = NULL, attempts = ?',
+                [$attempts]
+            );
+            $this->broker->failures = [new RecordRefused('too big')];
+            $this->relay->relay(1);
+            $pauses[] = (int) $this->connection->fetchOne(
+                'SELECT round(EXTRACT(EPOCH FROM claimed_until - now())) FROM outbox_messages'
+            );
+        }
+
+        self::assertEqualsWithDelta([1, 8, 300, 300], $pauses, 1);
+    }
+
+    public function testStoresManyEventsInTheirOrder(): void
+    {
+        $keys = array_map(static fn (int $number): string => 'k' . $number, range(1, 1001));
+        $this->store(...array_map(self::event(...), $keys));
+
+        self::assertSame(
+            $keys,
+            $this->connection->fetchFirstColumn('SELECT record_key FROM outbox_messages ORDER BY position')
+        );
+    }
+
     public function testARelayWhoseLeaseRanOutMarksNothing(): void
     {
         $this->store(self::event('a'));

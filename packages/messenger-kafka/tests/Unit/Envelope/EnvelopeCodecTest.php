@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace VilnaCRM\MessengerKafka\Tests\Unit\Envelope;
 
+use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 use VilnaCRM\MessengerKafka\Envelope\EnvelopeCodec;
 use VilnaCRM\MessengerKafka\Envelope\EventEnvelope;
@@ -54,6 +55,33 @@ final class EnvelopeCodecTest extends TestCase
         );
     }
 
+    public function testWritesWhatTheSchemaAllows(): void
+    {
+        $schema = (string) file_get_contents(dirname(__DIR__, 3) . '/resources/event-envelope.schema.json');
+        $validator = new Validator();
+        $notification = new EventEnvelope(
+            self::EVENT_ID,
+            'user.registered',
+            new \DateTimeImmutable('2028-02-29T10:00:00Z'),
+            [],
+            self::USER_ID
+        );
+
+        foreach ([$this->envelope(['a' => ['b']]), $notification] as $envelope) {
+            $payload = json_decode($this->codec->encode($envelope), false, 512, JSON_THROW_ON_ERROR);
+            self::assertTrue($validator->validate($payload, $schema)->isValid());
+        }
+
+        self::assertFalse($validator->validate((object) ['id' => self::EVENT_ID], $schema)->isValid());
+    }
+
+    public function testReadsPastAMemberThatItDoesNotKnow(): void
+    {
+        $payload = str_replace('"data":', '"added":{"later":[1]},"data":', self::fixture());
+
+        self::assertSame(self::fixture(), $this->codec->encode($this->codec->decode($payload)));
+    }
+
     public function testNoDataIsAnObject(): void
     {
         self::assertStringEndsWith('"data":{}}', $this->codec->encode($this->envelope([])));
@@ -78,6 +106,51 @@ final class EnvelopeCodecTest extends TestCase
         self::assertSame(self::USER_ID, $this->codec->decode($payload)->userId);
         self::assertSame($id, NotificationId::of(strtoupper(self::EVENT_ID), 'user.registered'));
         self::assertNotSame($id, NotificationId::of(self::EVENT_ID, 'user.confirmed'));
+    }
+
+    public function testTheLargestEnvelope(): void
+    {
+        $empty = strlen($this->codec->encode($this->envelope(['a' => ''])));
+        $payload = $this->codec->encode($this->envelope(['a' => str_repeat('a', 65536 - $empty)]));
+
+        self::assertSame(65536, strlen($payload));
+        self::assertSame($payload, $this->codec->encode($this->codec->decode($payload)));
+        $this->expectException(InvalidEnvelope::class);
+        $this->codec->encode($this->envelope(['a' => str_repeat('a', 65537 - $empty)]));
+    }
+
+    /** The record and `data` are two of the 64 levels. */
+    public function testTheDeepestEnvelope(): void
+    {
+        $nest = static fn (int $levels): array => (array) json_decode(
+            str_repeat('{"a":', $levels) . '1' . str_repeat('}', $levels),
+            true
+        );
+        $payload = $this->codec->encode($this->envelope($nest(62)));
+
+        self::assertSame($payload, $this->codec->encode($this->codec->decode($payload)));
+        $this->expectException(InvalidEnvelope::class);
+        $this->codec->encode($this->envelope($nest(63)));
+    }
+
+    public function testWritesIdsInLowerCaseAndTheTimesOfFourDigitYears(): void
+    {
+        $envelope = new EventEnvelope(
+            strtoupper(self::EVENT_ID),
+            str_repeat('a', 128),
+            new \DateTimeImmutable('9999-12-31T23:59:59Z'),
+            [],
+            strtoupper(self::USER_ID)
+        );
+        $payload = $this->codec->encode($envelope);
+
+        self::assertStringContainsString(self::EVENT_ID, $payload);
+        self::assertStringContainsString(self::USER_ID, $payload);
+        self::assertStringContainsString('"9999-12-31T23:59:59Z"', $payload);
+        self::assertStringContainsString(
+            '"1970-01-01T00:00:00Z"',
+            $this->codec->encode($this->envelope([], '@0'))
+        );
     }
 
     /**
@@ -107,6 +180,8 @@ final class EnvelopeCodecTest extends TestCase
         yield 'type with a space' => $make([], self::EVENT_ID, 'a b');
         yield 'long type' => $make([], self::EVENT_ID, str_repeat('a', 129));
         yield 'before 1970' => $make([], self::EVENT_ID, 'a', new \DateTimeImmutable('@-1'));
+        yield 'after 9999' => $make([], self::EVENT_ID, 'a', new \DateTimeImmutable('@253402300800'));
+        yield 'user' => [new EventEnvelope(self::EVENT_ID, 'a', $at, [], 'no-uuid')];
         yield 'not UTF-8' => $make(['a' => "\xff"]);
         yield 'too big' => $make(['a' => str_repeat('a', 65536)]);
     }
@@ -135,8 +210,14 @@ final class EnvelopeCodecTest extends TestCase
             yield 'wrong ' . $name => [json_encode($members, JSON_THROW_ON_ERROR)];
         }
 
+        yield 'user that is no text' => [str_replace('"data":', '"userId":1,"data":', self::fixture())];
+        yield 'user that is no id' => [str_replace('"data":', '"userId":"x","data":', self::fixture())];
         yield 'list as data' => [str_replace('{"userId":"' . self::USER_ID . '"}', '["a"]', self::fixture())];
         yield 'time that does not exist' => [str_replace('2026-11-14T10', '2026-13-14T10', self::fixture())];
+        foreach (['2026-02-30T10', '2026-02-29T10', '2026-11-14T24'] as $time) {
+            yield $time => [str_replace('2026-11-14T10', $time, self::fixture())];
+        }
+
         yield 'too big' => [str_pad(self::fixture(), 65537)];
     }
 

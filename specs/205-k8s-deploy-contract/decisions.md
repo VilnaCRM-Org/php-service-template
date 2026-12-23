@@ -1,0 +1,26 @@
+# Decisions of the implementation
+
+The bundle was written before the website went live, before AWS was removed and before user-service
+moved to Rust. Where the code differs from it, this list says what is right and which source won.
+
+| Bundle | Built | Why |
+| --- | --- | --- |
+| ADR-T2: `KAFKA_BROKERS` | `KAFKA_BOOTSTRAP_SERVERS` | The Rust services read this name |
+| ADR-T2: headers `x-retry-count`, `x-not-before` | `x-attempts`; the delay counts from the time of the record in the retry topic | The headers of the Rust services |
+| ADR-T3 and epics: `aggregate_version` in the envelope, the latest version wins | No version. Handlers that keep state compare `occurredAt` or a version in `data` ([Order](../../docs/kafka.md#order)) | The envelope must equal the Rust one, which has none (S5.2) |
+| ADR-T3: the relay holds a transaction while it publishes; `next_attempt_at` | Rows are claimed under a lease. `claimed_until` holds the pause of a refused row | The model of user-service; no lock while the broker is slow |
+| Epics: `traceparent` in the envelope or a header | Neither | The Rust services write none; a new header has to be agreed on for both |
+| ADR-T4: HTTP metrics of the application with route labels, a counter of produced events | The metrics of FrankenPHP and Caddy, and those of the workers | The canary measures at the edge. The metric names of the workers are those of the Rust services |
+| ADR-T5: `/config` and `/data` volumes | Only `/tmp` is writable | One volume is enough, and it is what the library chart mounts |
+| ADR-T7: `promphp/prometheus_client_php` with APCu | None in the web pods; a worker writes a file that a sidecar serves | A worker has no HTTP server, and APCu is not shared between processes |
+| ADR-T7: `symfony/monolog-bundle`, level `info` | `monolog/monolog` alone, level `notice` | One handler needs no bundle. `info` repeats each request, which Caddy logs already |
+| ADR-T8: `ci.yml`, `promote.yml` in the service | `publish.yml`, `service-ci.yml`, `chart-testing.yml`, `deploy-checks.yml`; the org promotes | The website and `docs/service-release.md` |
+| FR-11: a CI job that installs the package into a consumer | `make package-tests` runs the package with its own configuration | There is no released version to install yet |
+| S13.7: `deployed-verify` runs after a deploy | Only the declaration `deploy/verify.yaml` | The org workflow does not exist (S37.3) |
+| user-service is the first consumer of the package | core-service | user-service is written in Rust |
+| Budget of 5 % for `/api/health` against `main` | A new baseline | The check asks Kafka now; on `main` it asked SQS. What the budget is for, metrics and logs, costs nothing measurable |
+
+## Open for the maintainer of `deptrac.yaml`
+
+The file is locked, and its layer Infrastructure does not name the new namespaces. They need a collector:
+`Shared\Infrastructure\(Cache|Factory|Observability|Outbox)`. The rule for them is the one of the layer.

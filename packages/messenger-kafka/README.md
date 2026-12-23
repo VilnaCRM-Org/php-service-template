@@ -101,6 +101,10 @@ final class CreateCustomer implements InboundEventHandlerInterface
 transaction on the default connection, so an event takes effect once. An event that no handler takes is
 marked and skipped.
 
+**Order.** A topic keeps the order of a key, but a failed event waits in the retry topic while later ones are
+handled. A handler that keeps state must compare `occurredAt`, or a version in `data`, and skip an older
+event.
+
 `messenger-kafka:purge --days=7` deletes old marks and published outbox rows. A mark must live longer
 than the longest redelivery.
 
@@ -111,10 +115,10 @@ than the longest redelivery.
 | `topic` | required | The topic to read |
 | `consumer_group` | required to read | The group |
 | `topic_prefix` | none | The first segment of the topics that this service owns |
-| `retry_topic` | `<topic>.retry` | Must belong to this service |
+| `retry_topic` | `<topic>.retry` | Must belong to this service, and only this service may write to it |
 | `dead_letter` | `topic` | `topic`: `<topic>.dlq`; `database`: the table `kafka_dead_letters` |
 | `max_attempts` | 3 | In total |
-| `retry_delay_ms` | 60000 | At most 240000 |
+| `retry_delay_ms` | 60000 | At most 240000. The consumer handles nothing else meanwhile |
 | `poll_timeout_ms` | 500 | How long one poll waits |
 | `best_effort_topics` | none | Topics that may be written without the outbox |
 

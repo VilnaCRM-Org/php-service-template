@@ -57,6 +57,17 @@ final class TraceContextTest extends UnitTestCase
         $this->assertNotSame($first, $this->trace->traceId());
     }
 
+    public function testEachRequestIsASpanOfItsOwn(): void
+    {
+        $this->trace->start(self::PARENT);
+        $first = $this->trace->spanId();
+        $this->trace->start(self::PARENT);
+
+        $this->assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $first);
+        $this->assertStringNotContainsString($first, self::PARENT);
+        $this->assertNotSame($first, $this->trace->spanId());
+    }
+
     /**
      * @return iterable<string, array{string|null}>
      */

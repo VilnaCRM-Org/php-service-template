@@ -6,6 +6,7 @@ namespace VilnaCRM\MessengerKafka\Tests\Unit\Transport;
 
 use PHPUnit\Framework\TestCase;
 use VilnaCRM\MessengerKafka\Exception\InvalidConfiguration;
+use VilnaCRM\MessengerKafka\Transport\KafkaTransportOptions;
 use VilnaCRM\MessengerKafka\Transport\KafkaTransportOptionsFactory;
 
 final class KafkaTransportOptionsTest extends TestCase
@@ -17,6 +18,45 @@ final class KafkaTransportOptionsTest extends TestCase
         self::assertSame('core.events.v1.retry', $options->retryTopic);
         self::assertSame('core.events.v1.dlq', $options->deadLetterTopic);
         self::assertFalse($options->parksInDatabase());
+    }
+
+    public function testTheDefaultsAndTheTextOfADsn(): void
+    {
+        self::assertEquals(
+            new KafkaTransportOptions('a.b.v1', '', 'a.b.v1.retry', 'a.b.v1.dlq', 3, 60000, 500, []),
+            KafkaTransportOptionsFactory::create(['topic' => 'a.b.v1'])
+        );
+        self::assertEquals(
+            new KafkaTransportOptions('a.b.v1', 'g', 'a.b.v1.retry', 'a.b.v1.dlq', 1, 240000, 1, ['a.c.v1']),
+            KafkaTransportOptionsFactory::create([
+                'topic' => 'a.b.v1',
+                'consumer_group' => 'g',
+                'max_attempts' => '1',
+                'retry_delay_ms' => '240000',
+                'poll_timeout_ms' => '1',
+                'best_effort_topics' => ['x' => 'a.c.v1'],
+            ])
+        );
+        self::assertSame(
+            0,
+            KafkaTransportOptionsFactory::create(['topic' => 'a.b.v1', 'retry_delay_ms' => 0])->retryDelayMs
+        );
+    }
+
+    public function testNamesWhatIsWrong(): void
+    {
+        $messages = [
+            'Unknown option(s) of the Kafka transport: partitions, replicas.' => ['partitions' => 3, 'replicas' => 1],
+            'retry_delay_ms must be from 0 to 240000.' => ['retry_delay_ms' => 240001],
+        ];
+        foreach ($messages as $message => $options) {
+            try {
+                KafkaTransportOptionsFactory::create($options + ['topic' => 'a.b.v1']);
+                self::fail('The options must be refused.');
+            } catch (InvalidConfiguration $exception) {
+                self::assertSame($message, $exception->getMessage());
+            }
+        }
     }
 
     public function testAForeignTopicNeedsAnOwnRetryTopicAndTheDatabase(): void
@@ -55,6 +95,9 @@ final class KafkaTransportOptionsTest extends TestCase
         yield 'no version' => [['topic' => 'core.events']];
         yield 'unknown option' => [['partitions' => 3]];
         yield 'no attempt' => [['max_attempts' => 0]];
+        yield 'no time to poll' => [['poll_timeout_ms' => 0]];
+        yield 'delay before now' => [['retry_delay_ms' => -1]];
+        yield 'wrong best effort topic' => [['best_effort_topics' => ['clicks']]];
         yield 'long delay' => [['retry_delay_ms' => 300000]];
         yield 'dead_letter' => [['dead_letter' => 'nowhere']];
         yield 'foreign retry topic' => [['topic_prefix' => 'crm', 'consumer_group' => 'g', 'dead_letter' => 'database']];

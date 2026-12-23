@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace VilnaCRM\MessengerKafka\Outbox;
 
+use VilnaCRM\MessengerKafka\Exception\RecordRefused;
+
 final class BatchResult
 {
     private bool $complete = true;
+    /** @var array<string, bool> */
+    private array $closedTopics = [];
 
     /**
      * @param int $deadline by `hrtime`: no publish begins after it
@@ -33,6 +37,21 @@ final class BatchResult
     public function addRefused(int $position): void
     {
         $this->refused[] = $position;
+    }
+
+    public function refuse(
+        int $position,
+        string $topic,
+        RecordRefused $reason
+    ): void {
+        $this->addRefused($position);
+        $this->closedTopics[$topic] = $reason->concernsTopic();
+    }
+
+    /** Kafka refuses the whole topic, so its other rows need no try of their own. */
+    public function isClosed(string $topic): bool
+    {
+        return $this->closedTopics[$topic] ?? false;
     }
 
     /** The broker is away: no later row is tried. */

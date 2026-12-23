@@ -15,6 +15,21 @@ tests:
     asserts:
       - failedTemplate: { errorPattern: KAFKA_SASL_PASSWORD }
 
+  - it: refuses any other name of a credential in the ConfigMap
+    set: { vilna-service.config.STRIPE_API_KEY: x }
+    asserts:
+      - failedTemplate: { errorPattern: STRIPE_API_KEY }
+
+  - it: refuses an address that can hold a password in the ConfigMap
+    set: { vilna-service.config.MAILER_DSN: 'smtp://a:b@c' }
+    asserts:
+      - failedTemplate: { errorPattern: MAILER_DSN }
+
+  - it: refuses a cache that no pod can reach
+    set: { cache.secret: valkey }
+    asserts:
+      - failedTemplate: { errorPattern: egress.classes }
+
   - it: refuses the address of the database in the ConfigMap
     set: { vilna-service.config.DB_URL: 'postgresql://a:b@c/d' }
     asserts:

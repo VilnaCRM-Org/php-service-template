@@ -42,6 +42,14 @@ final class SnapshotMetricsTest extends TestCase
         $metrics->polled();
         self::assertSame('1800000001', file_get_contents($directory . '/beat'));
         self::assertSame(['beat', 'm.prom'], array_values(array_diff((array) scandir($directory), ['.', '..'])));
+
+        $clock->ms += 1000;
+        $metrics->alive();
+        self::assertSame('1800000002', file_get_contents($directory . '/beat'));
+        self::assertStringContainsString(
+            'last_poll_timestamp_seconds 1800000001',
+            (string) file_get_contents($directory . '/m.prom')
+        );
         array_map(unlink(...), (array) glob($directory . '/*'));
         rmdir($directory);
     }

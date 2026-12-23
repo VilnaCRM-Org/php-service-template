@@ -28,7 +28,12 @@ final readonly class KafkaSender implements SenderInterface
 
     public function send(Envelope $envelope): Envelope
     {
-        // Messenger itself wants to send a failed message again, which this transport did already.
+        // Messenger sends a message that failed with a recoverable exception again, whatever
+        // `max_retries` is. Right after that it calls reject(), which uses the retry topic.
+        if ($envelope->last(KafkaRecordStamp::class) !== null) {
+            return $envelope;
+        }
+
         InvalidConfiguration::unless(
             $envelope->last(RedeliveryStamp::class) === null,
             'Set retry_strategy.max_retries to 0: Kafka has a retry topic.'

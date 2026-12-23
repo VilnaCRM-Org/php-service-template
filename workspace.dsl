@@ -50,6 +50,9 @@ workspace {
                     uuidV7EventIdFactory = component "UuidV7EventIdFactory" "Creates the ids of events" "Factory" {
                         tags "Item"
                     }
+                    eventIdFactoryInterface = component "EventIdFactoryInterface" "Interface for the ids of events" "Factory" {
+                        tags "Item"
+                    }
                     outboxRelay = component "OutboxRelay" "Publishes the stored events" "Worker of messenger-kafka" {
                         tags "Item"
                     }
@@ -86,8 +89,9 @@ workspace {
                 outboxEventBus -> database "stores events in the outbox"
                 outboxRelay -> database "claims events"
                 outboxRelay -> messageBroker "publishes events"
-                kafkaTransport -> messageBroker "consumes events"
-                kafkaTransport -> database "marks processed events"
+                uuidV7EventIdFactory -> eventIdFactoryInterface "implements"
+                kafkaTransport -> messageBroker "consumes events, writes retries and dead letters"
+                kafkaTransport -> database "marks processed events, stores dead letters of foreign topics"
             }
         }
     }

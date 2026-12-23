@@ -9,6 +9,8 @@ use RdKafka\Message;
 /** A record read from a topic. */
 final readonly class KafkaRecord
 {
+    private const MOST = 2_147_483_646;
+
     /**
      * @param array<string, string> $headers
      */
@@ -36,9 +38,16 @@ final readonly class KafkaRecord
         );
     }
 
-    /** How many attempts failed before this delivery. */
+    /**
+     * How many attempts failed before this delivery. A header that is no such
+     * number, or that a dead letter could not store plus one, counts as none.
+     */
     public function attempts(): int
     {
-        return max(0, (int) ($this->headers[Headers::ATTEMPTS] ?? 0));
+        return (int) filter_var(
+            $this->headers[Headers::ATTEMPTS] ?? '0',
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0, 'max_range' => self::MOST]]
+        );
     }
 }

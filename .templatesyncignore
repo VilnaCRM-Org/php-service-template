@@ -6,6 +6,7 @@ CHANGELOG.md
 .github/openapi-spec/
 .github/graphql-spec/
 deploy/chart/release.yaml
+deploy/chart/sealed/
 deploy/chart/values.yaml
 deploy/chart/values-test.yaml
 deploy/chart/values-prod.yaml

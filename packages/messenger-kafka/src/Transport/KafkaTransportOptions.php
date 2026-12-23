@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace VilnaCRM\MessengerKafka\Transport;
 
+use VilnaCRM\MessengerKafka\Kafka\KafkaRecord;
+
 /** The checked `options` of a `kafka://` transport in messenger.yaml. */
 final readonly class KafkaTransportOptions
 {
@@ -20,6 +22,18 @@ final readonly class KafkaTransportOptions
         public int $pollTimeoutMs,
         public array $bestEffortTopics
     ) {
+    }
+
+    /**
+     * The failed attempts of a record. Only this service writes to its retry topic,
+     * so the header of a record from any other topic means nothing.
+     */
+    public function attemptsOf(KafkaRecord $record): int
+    {
+        return match ($record->topic) {
+            $this->retryTopic => $record->attempts(),
+            default => 0,
+        };
     }
 
     /** No dead letter topic means the table `kafka_dead_letters`. */

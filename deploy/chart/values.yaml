@@ -22,7 +22,8 @@ kafka:
   credentialsSecret: kafka-user-php-service-template
   caConfigMap: kafka-ca
 
-# Without a Secret each pod caches in its own /tmp.
+# Without a Secret each pod caches in its own /tmp. With one, add the class `valkey` to
+# vilna-service.egress.classes.
 cache:
   secret: ''
   key: dsn
@@ -131,6 +132,10 @@ vilna-service:
   # Public settings only: the schema refuses a name that looks like a credential.
   config:
     APP_ENV: prod
+    # In each log line. SERVICE_ENV is `test` or `prod` and also names the directory below `sealed`.
+    SERVICE_NAME: php-service-template
+    # The keys in the shared Valkey begin with it; the user of the service may use no others.
+    CACHE_PREFIX: php-service-template
     DB_VERSION: '19'
     KAFKA_CLIENT_ID: php-service-template
     KAFKA_CONSUMER_GROUP: php-service-template
@@ -153,15 +158,15 @@ vilna-service:
           summary: Events wait in the outbox for more than five minutes, or the relay does not run.
           runbook_url: https://github.com/VilnaCRM-Org/php-service-template/blob/main/docs/kafka.md#outbox
       - alert: ConsumerNotPolling
-        # The relay writes the same metric for its own heartbeat.
+        # A poll counts only while Kafka answers, so this also fires when the broker is away.
         expr: >-
-          time() - max(php_service_template_consumer_last_poll_timestamp_seconds{pod=~".+-consumer-.+"}) > 600
-          or absent(php_service_template_consumer_last_poll_timestamp_seconds{pod=~".+-consumer-.+"})
+          time() - max(php_service_template_consumer_last_poll_timestamp_seconds) > 600
+          or absent(php_service_template_consumer_last_poll_timestamp_seconds)
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: No consumer asked Kafka for a record in ten minutes.
+          summary: No consumer reached Kafka in ten minutes.
           runbook_url: https://github.com/VilnaCRM-Org/php-service-template/blob/main/docs/kafka.md#consumer
       - alert: MessagesFail
         expr: sum(increase(php_service_template_consumer_messages_failed_total[15m])) > 0

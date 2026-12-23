@@ -6,6 +6,7 @@ vilna-service:
   replicas: 2
   priorityClassName: vilna-prod
   config:
+    SERVICE_ENV: prod
     KAFKA_BOOTSTRAP_SERVERS: kafka.kafka.svc.cluster.local:9093
   canary:
     # At most 80 % and under 40 minutes in total (bootstrap-infrastructure docs/service-release.md).

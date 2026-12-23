@@ -1,13 +1,22 @@
 # Releases packages/messenger-kafka (S13.6; docs/kafka.md, "Releases").
 #
-# A tag `messenger-kafka/v<version>` is checked and then pushed, with the history of the package
-# only, to the split repository from which Composer installs it. That repository, the environment
-# `package-release` and its deploy key are made by the owner; without them the run fails and says so.
+# A maintainer starts it on `main` with a tag `messenger-kafka/v<version>` that exists already. The
+# tagged commit is checked and then pushed, with the history of the package only, to the split
+# repository from which Composer installs it.
+#
+# It does not run on the tag itself: such a run would take this file and its scripts from the tagged
+# commit. The environment `package-release` admits only `main`, so the key can be used only by a
+# workflow that was reviewed and merged. The owner makes the split repository, the environment and the
+# key; without them the run fails and says so.
 name: package release
 
 on:
-  push:
-    tags: ['messenger-kafka/v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing tag, messenger-kafka/v<version>
+        required: true
+        type: string
 
 permissions: {}
 
@@ -17,14 +26,18 @@ concurrency:
 
 env:
   SPLIT_REPOSITORY: VilnaCRM-Org/php-messenger-kafka
+  TAG: ${{ inputs.tag }}
 
 jobs:
   check:
     name: Check the release
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,13 +45,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Accept only a commit of main
+      - name: Take only a tag on main
+        id: tag
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
-            echo "::error::$GITHUB_REF_NAME is not on main"
+          [[ "$TAG" =~ ^messenger-kafka/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::the tag must be messenger-kafka/v<version>"
             exit 1
           }
+          commit="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")" || {
+            echo "::error::the tag $TAG does not exist"
+            exit 1
+          }
+          git merge-base --is-ancestor "$commit" origin/main || {
+            echo "::error::$TAG is not on main"
+            exit 1
+          }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          git checkout --quiet --detach "$commit"
 
       - name: Find the split repository
         run: |
@@ -52,7 +76,10 @@ jobs:
         run: make start
 
       - name: Check the version and the public API
-        run: make check-package tag="$GITHUB_REF_NAME"
+        run: make check-package tag="$TAG"
+
+      - name: Analyse the package and test its tests
+        run: make package-static
 
       - name: Test the package
         run: make package-tests
@@ -62,19 +89,25 @@ jobs:
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Admits only these tags, and holds the only credential of this job.
+    # Admits only `main`, and holds the only credential of this job.
     environment: package-release
     permissions:
       contents: read
     steps:
+      # The scripts of main, not of the tag.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Refuse a tag that moved since the check
+        env:
+          CHECKED: ${{ needs.check.outputs.commit }}
+        run: test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$CHECKED"
+
       - name: Push the package
         env:
           # A deploy key that can write to the split repository and to nothing else.
           DEPLOY_KEY: ${{ secrets.PACKAGE_SPLIT_DEPLOY_KEY }}
-        run: scripts/ci/split-package.sh "$GITHUB_REF_NAME" "git@github.com:$SPLIT_REPOSITORY.git"
+        run: scripts/ci/split-package.sh "$TAG" "git@github.com:$SPLIT_REPOSITORY.git"

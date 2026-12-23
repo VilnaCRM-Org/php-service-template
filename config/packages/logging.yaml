@@ -8,9 +8,10 @@ parameters:
 when@prod:
   services:
     app.log_formatter:
-      class: Monolog\Formatter\JsonFormatter
-      calls:
-        - includeStacktraces: [true]
+      class: App\Shared\Infrastructure\Observability\ScrubbingJsonFormatter
+      arguments:
+        $ignoreEmptyContextAndExtra: true
+        $includeStacktraces: true
 
     app.log_handler:
       class: Monolog\Handler\StreamHandler
@@ -24,5 +25,4 @@ when@prod:
       arguments:
         - app
         - ['@app.log_handler']
-        # Monolog runs them from first to last.
-        - ['@App\Shared\Infrastructure\Observability\TraceIdProcessor', '@App\Shared\Infrastructure\Observability\ScrubbingProcessor']
+        - ['@App\Shared\Infrastructure\Observability\LogContextProcessor']

@@ -7,6 +7,7 @@ namespace App\Shared\Infrastructure\Cache;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\ProxyAdapter;
 use Symfony\Component\Cache\Adapter\RedisAdapter;
 
 /** One image for every environment: the address of Valkey decides at run time where the cache is. */
@@ -14,7 +15,8 @@ final readonly class CacheAdapterFactory
 {
     public function __construct(
         private string $dsn,
-        private string $directory
+        private string $directory,
+        private string $prefix
     ) {
     }
 
@@ -28,11 +30,27 @@ final readonly class CacheAdapterFactory
                 $defaultLifetime,
                 $this->directory
             ),
-            default => new RedisAdapter(
+            default => $this->shared(
                 AbstractAdapter::createConnection($this->dsn, ['lazy' => true]),
                 $namespace,
                 $defaultLifetime
             ),
         };
+    }
+
+    /**
+     * The services share one Valkey, and each may use only the keys that begin
+     * with `<prefix>:`. So the prefix stands before the namespace of the pool.
+     */
+    public function shared(
+        object $connection,
+        string $namespace,
+        int $defaultLifetime
+    ): AdapterInterface {
+        return new ProxyAdapter(
+            new RedisAdapter($connection, $this->prefix, $defaultLifetime),
+            $namespace,
+            $defaultLifetime
+        );
     }
 }

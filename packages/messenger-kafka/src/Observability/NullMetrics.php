@@ -6,6 +6,10 @@ namespace VilnaCRM\MessengerKafka\Observability;
 
 final class NullMetrics implements MetricsInterface
 {
+    public function alive(): void
+    {
+    }
+
     public function polled(): void
     {
     }

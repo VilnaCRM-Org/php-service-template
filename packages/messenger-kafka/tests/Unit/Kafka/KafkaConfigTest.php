@@ -31,6 +31,51 @@ final class KafkaConfigTest extends TestCase
         self::assertSame('all', $config->producer()['acks']);
         self::assertSame('true', $config->producer()['enable.idempotence']);
         self::assertStringNotContainsString('hidden', print_r($config, true));
+        self::assertStringContainsString('SCRAM-SHA-512', print_r($config, true));
+    }
+
+    public function testTheSettingsOfTheClients(): void
+    {
+        $config = new KafkaConfig(
+            'kafka:9093',
+            'core',
+            'sasl_ssl',
+            new SaslCredentials(username: 'core', password: 'hidden')
+        );
+        $connection = [
+            'bootstrap.servers' => 'kafka:9093',
+            'client.id' => 'core',
+            'security.protocol' => 'sasl_ssl',
+            'sasl.mechanism' => 'SCRAM-SHA-512',
+            'sasl.username' => 'core',
+            'sasl.password' => 'hidden',
+        ];
+
+        self::assertSame($connection, $config->connection());
+        self::assertSame($connection + [
+            'acks' => 'all',
+            'enable.idempotence' => 'true',
+            'message.timeout.ms' => '5000',
+            'topic.metadata.propagation.max.ms' => '2500',
+            'partitioner' => 'murmur2_random',
+        ], $config->producer());
+        self::assertSame($connection + [
+            'group.id' => 'g',
+            'auto.offset.reset' => 'earliest',
+            'enable.auto.commit' => 'false',
+            'enable.auto.offset.store' => 'false',
+            'isolation.level' => 'read_committed',
+            'allow.auto.create.topics' => 'false',
+        ], $config->consumer('g'));
+    }
+
+    public function testPlainTextNeedsNoCredentials(): void
+    {
+        self::assertSame([
+            'bootstrap.servers' => 'kafka:9092',
+            'client.id' => 'core',
+            'security.protocol' => 'plaintext',
+        ], (new KafkaConfig('kafka:9092', 'core'))->connection());
     }
 
     /**
@@ -61,6 +106,10 @@ final class KafkaConfigTest extends TestCase
         yield 'no password' => [[
             'securityProtocol' => 'sasl_ssl',
             'sasl' => new SaslCredentials('PLAIN', 'a'),
+        ]];
+        yield 'no user' => [[
+            'securityProtocol' => 'sasl_ssl',
+            'sasl' => new SaslCredentials('PLAIN', '', 'b'),
         ]];
         yield 'unknown mechanism' => [[
             'securityProtocol' => 'sasl_ssl',
