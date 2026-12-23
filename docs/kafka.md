@@ -46,8 +46,8 @@ version into `data`.
 30 seconds, and the events of one key are sent in order. A row that Kafka refuses, for example because it
 is too large, is tried again after a pause that grows from one second to five minutes, and holds back only
 later events of its key. A topic that Kafka refuses, because it does not exist or the user may not write to
-it, pauses as a whole in the same way: after at most five minutes one row tries again, and the events of
-other topics go on. A crash after the send repeats the event with the same id, so a consumer must be
+it, pauses as a whole in the same way: after at most five minutes one row tries again. The events of other
+topics go on, except those whose key has an earlier event that waits. A crash after the send repeats the event with the same id, so a consumer must be
 idempotent.
 
 Alert `OutboxNotPublished`: the relay does not run, or Kafka refuses it. Look at the logs of the pod

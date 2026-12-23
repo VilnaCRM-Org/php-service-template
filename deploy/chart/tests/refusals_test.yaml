@@ -50,6 +50,21 @@ tests:
     asserts:
       - failedTemplate: { errorPattern: database_password }
 
+  - it: refuses DATABASE_URI in the ConfigMap
+    set: { vilna-service.config.DATABASE_URI: x }
+    asserts:
+      - failedTemplate: { errorPattern: DATABASE_URI }
+
+  - it: refuses HMAC_PEPPER in the ConfigMap
+    set: { vilna-service.config.HMAC_PEPPER: x }
+    asserts:
+      - failedTemplate: { errorPattern: HMAC_PEPPER }
+
+  - it: refuses an address with a password whatever its name
+    set: { vilna-service.config.UPSTREAM: 'https://a:b@c/d' }
+    asserts:
+      - failedTemplate: { errorPattern: UPSTREAM }
+
   - it: refuses an address that can hold a password in the ConfigMap
     set: { vilna-service.config.MAILER_DSN: 'smtp://a:b@c' }
     asserts:

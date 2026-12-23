@@ -29,7 +29,7 @@ spec:
             - name: purge
               image: {{ include "php-service.image" $ctx }}
               imagePullPolicy: IfNotPresent
-              command: [php, bin/console, 'messenger-kafka:purge', {{ printf "--days=%d" (int .Values.purge.keepDays) | quote }}]
+              command: [php, bin/console, 'messenger-kafka:purge', {{ printf "--days=%d" (int .Values.purge.keepDays) | quote }}, --quiet]
               env:
                 - name: APP_ENV
                   value: prod

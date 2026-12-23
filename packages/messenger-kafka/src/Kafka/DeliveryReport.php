@@ -37,11 +37,24 @@ final class DeliveryReport
 
         match (true) {
             $error === RD_KAFKA_RESP_ERR_NO_ERROR => null,
-            in_array($error, self::REFUSALS, true) => throw new RecordRefused(
+            self::isAnswer($error) => throw new RecordRefused(
                 $message,
                 $error
             ),
             default => throw new BrokerUnavailable($message, $error),
         };
+    }
+
+    /**
+     * True when the broker took the record or refused it. After any other error the producer can be
+     * of no use: a fatal one stays for its whole life, and a late report can still come.
+     */
+    public static function isAnswer(int $error): bool
+    {
+        return in_array(
+            $error,
+            [RD_KAFKA_RESP_ERR_NO_ERROR, ...self::REFUSALS],
+            true
+        );
     }
 }

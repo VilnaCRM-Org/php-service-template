@@ -8,8 +8,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * The topics that Kafka refuses as a whole, for example because they do not exist. Their rows are
- * not claimed, so that no number of them holds back another topic. When the pause ends, one row
- * is tried. The pause is not stored: a new relay tries each topic once.
+ * not claimed, so that no number of them holds back another topic. Only a later event of the same
+ * key waits, whatever its topic, as the key keeps its order. When the pause ends, one row is tried. The pause is not stored: a new relay tries each topic once.
  */
 final class PausedTopics
 {

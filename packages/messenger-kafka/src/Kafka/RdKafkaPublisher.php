@@ -26,7 +26,7 @@ final class RdKafkaPublisher implements RecordPublisherInterface
             $record,
             $this->config->deliveryTimeoutMs + self::GRACE_MS
         );
-        if ($session->isWaiting()) {
+        if (! DeliveryReport::isAnswer($error)) {
             $session->abandon();
             $this->session = null;
         }

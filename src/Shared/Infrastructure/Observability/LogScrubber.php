@@ -28,11 +28,16 @@ final class LogScrubber
         '~\b(Bearer|Basic)\s+[\w.+/=-]+~i' => '$1 [redacted]',
         // PostgreSQL quotes the values that broke a constraint.
         <<<'REGEX'
-        ~(Key\ \(.*?\)=)\(.*?(?:\)
-        (?=\ (?:already\ exists|is\ not\ present|is\ still|conflicts\ with))
-        |$)~mx
+        ~(Key\ \([^=\n]{1,500}?\)=)\(.*?(?:\)
+        (?=\ (?:already\ exists|is\ (?:not|still|duplicated)|conflicts))
+        |\z)~isx
         REGEX => '$1([redacted])',
         '~(Failing row contains )\(.*\)~s' => '$1([redacted])',
+        // A header holds more than one word.
+        <<<'REGEX'
+        ~((?:authorization|cookie)\s*[=:](?!:)\s*+)
+        (?!["'\\]|\[redacted\]|(?:Bearer|Basic)\b)[^\r\n]+~ix
+        REGEX => '$1[redacted]',
         <<<'REGEX'
         ~((?:pass(?:word|wd)|secret|token|authorization|cookie|api[-_]?key)
         [\w-]*\\*["']?\s*[=:](?!:)\s*\\*)

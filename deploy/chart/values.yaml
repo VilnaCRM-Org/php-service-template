@@ -53,10 +53,11 @@ metricsSidecar:
       memory: 64Mi
 
 # maxSilenceSeconds must be longer than the slowest handler: a worker does not poll meanwhile.
+# --quiet: the log of a pod is JSON lines, and the output of the console is not.
 workers:
   relay:
     replicas: 1
-    command: [php, bin/console, 'messenger-kafka:outbox:relay']
+    command: [php, bin/console, 'messenger-kafka:outbox:relay', --quiet]
     maxSilenceSeconds: 120
     # The lease of a batch.
     terminationGracePeriodSeconds: 40
@@ -64,7 +65,7 @@ workers:
   consumer:
     replicas: 1
     # It ends after an hour and starts again, so that no leak lives long.
-    command: [php, bin/console, 'messenger:consume', integration_events, --time-limit=3600, --memory-limit=112M]
+    command: [php, bin/console, 'messenger:consume', integration_events, --time-limit=3600, --memory-limit=112M, --quiet]
     maxSilenceSeconds: 300
     terminationGracePeriodSeconds: 60
     resources: *small

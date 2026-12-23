@@ -31,7 +31,8 @@ spec:
         - name: migrate
           image: {{ include "php-service.image" $ctx }}
           imagePullPolicy: IfNotPresent
-          command: [php, bin/console, 'doctrine:migrations:migrate', --no-interaction, --allow-no-migration]
+          {{- /* The console output is plain text and quotes the database. A failure is a line of JSON. */}}
+          command: [php, bin/console, 'doctrine:migrations:migrate', --no-interaction, --allow-no-migration, --quiet]
           env:
             - name: APP_ENV
               value: prod

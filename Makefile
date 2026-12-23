@@ -86,6 +86,12 @@ phpcsfixer: ## A tool to automatically fix PHP Coding Standards issues
 composer-validate: ## The validate command validates a given composer.json and composer.lock
 	$(COMPOSER) validate
 
+# The release bot writes the version into composer.json and not the hash into composer.lock, which
+# `composer validate` refuses. The dry run fails when the lock misses a requirement, and that counts.
+composer-lock-check: ## Check that composer.json is valid and that composer.lock satisfies it
+	$(COMPOSER) validate --no-check-lock
+	$(COMPOSER) install --dry-run --no-interaction --no-scripts
+
 check-requirements: ## Checks requirements for running Symfony and gives useful recommendations to optimize PHP for Symfony.
 	$(EXEC_ENV) $(SYMFONY_BIN) check:requirements
 
@@ -182,7 +188,7 @@ scan-image: ## Fail on a critical vulnerability or a secret in the production im
 		'cat > /tmp/image.tar && trivy image --input /tmp/image.tar --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress'
 
 # publish.yml runs it before anything is built (deploy/verify.yaml).
-quality: composer-validate validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-static package-tests ## Run what must pass before a publish
+quality: composer-lock-check validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-static package-tests ## Run what must pass before a publish
 
 all-tests: unit-tests integration-tests behat ## Run unit, integration and e2e tests
 

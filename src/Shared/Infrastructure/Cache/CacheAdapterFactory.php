@@ -13,6 +13,13 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 /** One image for every environment: the address of Valkey decides at run time where the cache is. */
 final readonly class CacheAdapterFactory
 {
+    // Without a limit a request, or the health check, would wait a minute for a Valkey that hangs.
+    private const OPTIONS = [
+        'lazy' => true,
+        'timeout' => 1,
+        'read_timeout' => 1,
+    ];
+
     public function __construct(
         private string $dsn,
         private string $directory,
@@ -31,7 +38,7 @@ final readonly class CacheAdapterFactory
                 $this->directory
             ),
             default => $this->shared(
-                AbstractAdapter::createConnection($this->dsn, ['lazy' => true]),
+                AbstractAdapter::createConnection($this->dsn, self::OPTIONS),
                 $namespace,
                 $defaultLifetime
             ),

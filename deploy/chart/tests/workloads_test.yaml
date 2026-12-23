@@ -40,6 +40,7 @@ tests:
   - it: migrates before the pods, on the primary and without a Kafka credential
     template: templates/migrate.yaml
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].command', content: --quiet }
       - equal: { path: 'metadata.annotations["argocd.argoproj.io/hook"]', value: PreSync }
       - notExists: { path: 'spec.template.spec.containers[0].envFrom' }
       - contains:

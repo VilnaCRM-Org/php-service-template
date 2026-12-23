@@ -97,6 +97,14 @@ grep -q '"service":"php-service-template","env":"prod","trace_id":"[0-9a-f]\{32\
   fail "a log line of the application does not say where it is from"
 echo "ok  the logs"
 
+# A command that fails says so in the same way. The console would print the message as it is.
+if text="$(docker exec "$container" php bin/console messenger:consume --quiet jane@example.com 2>&1)"; then
+  fail "a transport that does not exist is consumed"
+fi
+if [ -z "$text" ] || grep -vE '^\{.*\}$' <<< "$text"; then fail "a failed command does not write JSON"; fi
+if grep -q 'jane@example' <<< "$text"; then fail "a failed command writes personal data"; fi
+echo "ok  the console"
+
 docker stop --time 30 "$container" > /dev/null
 code="$(docker inspect "$container" --format '{{.State.ExitCode}}')"
 [ "$code" = 0 ] || fail "SIGTERM ends the server with $code"

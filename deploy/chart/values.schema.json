@@ -308,6 +308,14 @@
               "pattern": "^[a-z0-9][a-z0-9-]*$"
             }
           },
+          "patternProperties": {
+            "": {
+              "not": {
+                "type": "string",
+                "pattern": "://[^/\\s]*@"
+              }
+            }
+          },
           "propertyNames": {
             "pattern": "^[A-Z][A-Z0-9_]*$",
             "anyOf": [
@@ -316,7 +324,7 @@
               },
               {
                 "not": {
-                  "pattern": "PASS|PWD|SECRET|TOKEN|PRIVATE|KEY|CREDENTIAL|AUTH|SIGNATURE|SALT|JWT|DSN|URL"
+                  "pattern": "PASS|PWD|SECRET|TOKEN|PRIVATE|KEY|CREDENTIAL|AUTH|SIGNATURE|SALT|JWT|PEPPER|DSN|URL|^URI|_URI"
                 }
               }
             ]

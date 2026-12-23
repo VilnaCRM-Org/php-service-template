@@ -63,9 +63,9 @@ What the chart expects in its namespace. It holds no value of any of them:
 | Name | Keys | Made by |
 | --- | --- | --- |
 | Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
-| Secret `php-service-template-db` | `username`, `password` | Replicated from the namespace `databases` |
+| Secret `php-service-template-db` | `username`, `password` | The platform, from the namespace `databases`. Nothing does it yet, see 5 below |
 | Secret `kafka-user-php-service-template` | `password` | The Kafka add-on |
-| ConfigMap `kafka-ca` | `ca.crt` | Replicated by the platform |
+| ConfigMap `kafka-ca` | `ca.crt` | The platform. Nothing does it yet, see 5 below |
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
@@ -113,16 +113,26 @@ A promotion to prod reads `/version.json` until every pod answers with the relea
 
 ## Before the first deploy
 
-The service cannot run on the platform yet. bootstrap-infrastructure has to decide and change first:
+The service cannot run on the platform yet. The platform is built for one service, the website, so
+bootstrap-infrastructure has to decide (D) and change first:
 
-1. **Kinds.** The project of a service with `ingress.from: edge` admits no Deployment, Job, CronJob,
+1. **Kinds (D).** The project of a service with `ingress.from: edge` admits no Deployment, Job, CronJob,
    ServiceMonitor or PrometheusRule, and this chart renders all of them. `make test-chart` prints the
    list. A service with `ingress.from: api-gateway` may render them, but then the synthetic load does not
    reach it. The owner decides which of the two changes.
-2. **Secrets behind the edge.** Traefik can read every Secret of a namespace that it routes to, and the
+2. **Secrets behind the edge (D).** Traefik can read every Secret of a namespace that it routes to, and the
    owner accepted that only for services without Secrets (ADR-52). This service has some.
-3. **SealedSecret** has to be an allowed kind of the admission rules and of the project.
-4. **Catalog.** The entry `platform/tenancy/tenants/<service>.yaml` needs:
+3. **Argo Rollouts (D).** The controller watches the namespace of the website alone, and this version watches
+   one namespace or all. Until there is a second controller, or one that may read the whole cluster, no web
+   pod starts. Its RBAC, its project and `ADDON_EXTRA_NAMESPACES` name the namespace too.
+4. **Edge.** The Gateway needs a listener for the hosts of the service, and `gateway.listeners`,
+   `loadNamespaces` and the namespaces of the Traefik provider must name its namespace. A public host also
+   needs an entry in `PUBLIC_LABELS` of `pulumi/clusters/_zero_trust.py`.
+5. **Delivery of Secrets.** SealedSecret has to be an allowed kind of the admission rules and of the project,
+   and the namespace has to be in `additionalNamespaces` of the Sealed Secrets controller. The replicator
+   copies only to `edge` and no Secret, so the login of the database and `kafka-ca` do not arrive; without
+   the first the migration waits and the sync stops.
+6. **Catalog.** The entry `platform/tenancy/tenants/<service>.yaml` needs:
 
    ```yaml
    tenant:
@@ -135,7 +145,7 @@ The service cannot run on the platform yet. bootstrap-infrastructure has to deci
      scrapePorts: [9090]
      egress: [databases, kafka] # and valkey, when cache.secret is set
      kafka: true # refused until S5.3 and S6.5 are done
-     size: small # too small for a canary, see 5
+     size: small # too small for a canary, see 7
      deploy:
        test: true
        prod: false
@@ -144,11 +154,12 @@ The service cannot run on the platform yet. bootstrap-infrastructure has to deci
        prod: true
    ```
 
-5. **Quota.** `small` is the only size, and in test it is too small for a canary: the chart needs 576 Mi of
+7. **Quota.** `small` is the only size, and in test it is too small for a canary: the chart needs 576 Mi of
    requested memory and a limit of 1152 Mi, and the quota has 512 Mi and 1024 Mi. Without room for the canary
    and the load the analysis has no data, and no release gets to prod. A rollout of both workers
-   adds 256 Mi and 512 Mi for a moment, and the migration or the purge 96 Mi and 192 Mi. A size with 1 Gi and
-   2 Gi is enough.
+   adds 256 Mi and 512 Mi for a moment, and the migration or the purge 96 Mi and 192 Mi. 1 Gi and 2 Gi are
+   enough. Each container also counts 256 Mi of ephemeral storage, and the 2 Gi in test admit 8: a canary
+   with its load has 7, a rollout of both workers 4 more, a Job 1. So this limit must be 3 Gi.
 
    | Memory in test | Request | Limit |
    | --- | --- | --- |
@@ -157,15 +168,17 @@ The service cannot run on the platform yet. bootstrap-infrastructure has to deci
    | The canary | 128 Mi | 256 Mi |
    | The synthetic load | 64 Mi | 128 Mi |
 
-6. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
+8. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
    `BASELINES`. It also lets `vilnacrm-app` change only `CHANGELOG.md` and `package.json`, but
    `autorelease.yml` writes the version into `composer.json`. That line must be accepted too, else each
    release after the first changelog is refused.
-7. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
+9. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
    `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml`, and the service in `services`
    (docs/observability.md there, "Enable"). Without them no metric is read and no alert fires.
-8. **Promotion.** `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
-   chart packages must be public, and prod needs the branch `deploy/prod`.
+10. **Promotion.** The release App has to be installed on this repository, with its rulesets
+    (docs/service-release.md there). `promote.yml` has the name of the website in it.
+    `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
+    chart packages must be public, and prod needs the branch `deploy/prod`.
 
 ## Verification
 

@@ -66,6 +66,7 @@ final class LogLineTest extends UnitTestCase
      * @dataProvider texts
      * @dataProvider credentials
      * @dataProvider wholeValues
+     * @dataProvider severalWords
      * @dataProvider harmless
      */
     public function testScrubsATextAndKeepsTheRest(
@@ -138,7 +139,30 @@ final class LogLineTest extends UnitTestCase
         ];
         yield 'a constraint without its end' => [
             "Key (name)=(Doe (Jane) Smi\nnext",
-            "Key (name)=([redacted])\nnext",
+            'Key (name)=([redacted])',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function severalWords(): iterable
+    {
+        yield 'two cookies' => [
+            "Cookie: a=b; PHPSESSID=deadbeef\nHost: x",
+            "Cookie: [redacted]\nHost: x",
+        ];
+        yield 'another scheme' => [
+            'Authorization: Token abc',
+            'Authorization: [redacted]',
+        ];
+        yield 'a constraint with two lines' => [
+            "Key (name)=(Jane\nDoe) is duplicated.",
+            'Key (name)=([redacted]) is duplicated.',
+        ];
+        yield 'a constraint with two keys' => [
+            'Key (a)=(Jane) conflicts with existing key (a)=(Joan).',
+            'Key (a)=([redacted]) conflicts with existing key (a)=([redacted])',
         ];
     }
 

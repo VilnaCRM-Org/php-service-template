@@ -20,7 +20,7 @@ final class DeliveryOutcome
 
     public function __invoke(Producer $producer, Message $message): void
     {
-        $this->settle($message->err);
+        $this->code = $message->err;
     }
 
     public function reset(): void
@@ -28,18 +28,8 @@ final class DeliveryOutcome
         $this->code = self::PENDING;
     }
 
-    public function settle(int $code): int
-    {
-        return $this->code = $code;
-    }
-
     public function code(): int
     {
         return $this->code;
-    }
-
-    public function isPending(): bool
-    {
-        return $this->code === self::PENDING;
     }
 }

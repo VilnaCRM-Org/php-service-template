@@ -20,8 +20,25 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | ADR-T9: Valkey in Compose | None | A local cache in files is enough; Valkey is optional (`cache.secret`) |
 | PT-FR-15: kubeconform in CI | The admission rules of the platform, in `make test-chart` | The website; they check more than the shape |
 | PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |
+| The root `Dockerfile` becomes the production image | `infrastructure/docker/Dockerfile` | Pull request 163 edits the root file, which nothing builds any more. The owner closes 163 and deletes the file |
+| PostgreSQL 19 | 19 in the chart, 16 in Compose and CI | Assumption A9; E25 moves both. The migration ran on 19 once, by hand |
 | user-service is the first consumer of the package | core-service | user-service is written in Rust |
-| Budget of 5 % for `/api/health` against `main` | A new baseline | The check asks Kafka now; on `main` it asked SQS. What the budget is for, metrics and logs, costs nothing measurable |
+| Budget of 5 % for `/api/health` against `main` | A new [baseline](#baseline-of-apihealth) | The check asks Kafka now; on `main` it asked SQS. What the budget is for, metrics and logs, costs nothing measurable |
+
+## Baseline of `/api/health`
+
+Measured on 23 December 2026 in the production image on a shared host with 4 CPUs, with the rates and
+limits of `tests/Load`. `main` (c3d500f) ran in the same image, but with an SQS stub that answers at once;
+the new code asked a real Kafka broker (55f0c63).
+
+| Scenario | Limit of p99 | p99 on `main` | p99 now |
+| --- | --- | --- | --- |
+| Average, 25 requests a second | 200 ms | 23 ms | 33 to 40 ms |
+| Stress, 150 requests a second | 1000 ms | 1210 ms at 114 requests a second | 1380 ms at 108 requests a second |
+| One after the other, median and p95 | | 16.0 and 18.6 ms | 15.4 and 29.8 ms |
+
+This host is too slow for the stress scenario, on `main` as well. The Kafka check sets the limit: without
+it the p99 under stress is 67 ms. CI runs the smoke scenario only.
 
 ## Open for the maintainer of `deptrac.yaml`
 

@@ -195,8 +195,7 @@ final class KafkaTest extends IntegrationTestCase
         $threads = $this->threads();
         for ($left = 5; $left > 0; --$left) {
             $session = new ProducerSession(self::conf()->create(self::kafka(1000, 'localhost:1')->producer()));
-            $session->send($record, 1);
-            $this->assertTrue($session->isWaiting());
+            $this->assertSame(RD_KAFKA_RESP_ERR__TIMED_OUT, $session->send($record, 1));
             $session->abandon();
             unset($session);
         }

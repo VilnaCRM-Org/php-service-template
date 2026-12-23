@@ -121,6 +121,13 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
   assert_failure
 }
 
+@test "auto_setup fails without the other files too" {
+  sed -i 's/          topic_prefix: template/&\n          auto_setup: true/' "$PROJECT_ROOT/config/packages/messenger.yaml"
+  rm "$PROJECT_ROOT/.env.test"
+  run "$checks/check-kafka-config.sh"
+  assert_failure
+}
+
 @test "an own topic that is not declared fails" {
   sed -i 's/topic: template.events.v1$/topic: template.other.v1/' "$PROJECT_ROOT/config/packages/messenger.yaml"
   run "$checks/check-kafka-config.sh"

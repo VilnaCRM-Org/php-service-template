@@ -21,7 +21,7 @@ final class ProducerSession
         $this->producer = new Producer($conf);
     }
 
-    /** Returns the error code of the delivery. */
+    /** Returns the error code of the delivery, RD_KAFKA_RESP_ERR__TIMED_OUT while there is no report. */
     public function send(OutgoingRecord $record, int $patienceMs): int
     {
         $this->outcome->reset();
@@ -35,8 +35,8 @@ final class ProducerSession
                 $record->headers
             );
         } catch (RdKafkaException $exception) {
-            // Nothing was queued, so no report can come and the producer stays.
-            return $this->outcome->settle($exception->getCode());
+            // Nothing was queued, so no report comes.
+            return $exception->getCode();
         }
 
         $this->producer->flush($patienceMs);
@@ -44,12 +44,7 @@ final class ProducerSession
         return $this->outcome->code();
     }
 
-    /** The report of the last record can still come, and would be taken for the next one. */
-    public function isWaiting(): bool
-    {
-        return $this->outcome->isPending();
-    }
-
+    /** Forgets what is not sent yet. */
     public function abandon(): void
     {
         $this->producer->purge(
