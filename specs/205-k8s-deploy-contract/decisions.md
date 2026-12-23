@@ -22,6 +22,7 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |
 | The root `Dockerfile` becomes the production image | `infrastructure/docker/Dockerfile` | Pull request 163 edits the root file, which nothing builds any more. The owner closes 163 and deletes the file |
 | PostgreSQL 19 | 19 in the chart, 16 in Compose and CI | Assumption A9; E25 moves both. The migration ran on 19 once, by hand |
+| Upgrades of libraries belong to Dependabot | `twig/twig` 3.32.1 and `webonyx/graphql-php` 15.54.6 come with this change | `make scan-image` refuses a critical vulnerability, and the old Twig has six. The old GraphQL library has two high ones that a request can use |
 | user-service is the first consumer of the package | core-service | user-service is written in Rust |
 | Budget of 5 % for `/api/health` against `main` | A new [baseline](#baseline-of-apihealth) | The check asks Kafka now; on `main` it asked SQS. What the budget is for, metrics and logs, costs nothing measurable |
 

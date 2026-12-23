@@ -24,6 +24,10 @@ final class ConsoleApplicationTest extends UnitTestCase
         $this->assertSame('A command failed.', $line['message']);
         $this->assertSame('CRITICAL', $line['level_name']);
         $this->assertSame(
+            ['service' => 'core', 'env' => 'test'],
+            $line['extra']
+        );
+        $this->assertSame(
             'no <b>mail</b> to [redacted]',
             $line['context']['exception']['message']
         );
@@ -49,11 +53,14 @@ final class ConsoleApplicationTest extends UnitTestCase
     private function render(string $environment, int $verbosity): string
     {
         $output = new BufferedOutput($verbosity);
-        (new ConsoleApplication(new Kernel($environment, false)))
-            ->renderThrowable(
-                new \RuntimeException('no <b>mail</b> to jane@example.com'),
-                $output
-            );
+        $application = new ConsoleApplication(
+            new Kernel($environment, false),
+            ['service' => 'core', 'env' => 'test']
+        );
+        $application->renderThrowable(
+            new \RuntimeException('no <b>mail</b> to jane@example.com'),
+            $output
+        );
 
         return $output->fetch();
     }

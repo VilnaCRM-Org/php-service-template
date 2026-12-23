@@ -13,11 +13,12 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 /** One image for every environment: the address of Valkey decides at run time where the cache is. */
 final readonly class CacheAdapterFactory
 {
-    // Without a limit a request, or the health check, would wait a minute for a Valkey that hangs.
+    // Seconds. A Valkey that hangs costs the health check four of them, for two reads and two
+    // writes, and the probe waits 4 seconds. Without a limit each would last a minute.
     private const OPTIONS = [
         'lazy' => true,
-        'timeout' => 1,
-        'read_timeout' => 1,
+        'timeout' => 0.5,
+        'read_timeout' => 0.5,
     ];
 
     public function __construct(

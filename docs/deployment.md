@@ -20,9 +20,10 @@ the compiled application and no Composer, compiler, test or `.env` file.
 
 It runs as user 10001 with a read-only root; only `/tmp` is writable. Logs are JSON lines: those of
 the server on stdout, those of the application on stderr. An application line has `service`, `env`,
-`trace_id` and `span_id`. The trace id is taken from the `traceparent` header of the request or made new,
-and the answer carries it in `X-Trace-Id`. Tokens, passwords and addresses of people are removed, also from
-the messages of exceptions.
+`trace_id` and `span_id`; the line "A command failed." has only the first two. The trace id is taken from
+the `traceparent` header of the request or made new, and the answer carries it in `X-Trace-Id`. Tokens,
+passwords and addresses of people are removed, also from the messages of exceptions. A text is cleaned by
+patterns, which cannot know every form, so log no dump of a value that holds a secret.
 
 `make check-image` builds the image and checks all of this under the restrictions of the cluster.
 `make scan-image` fails on a critical vulnerability or a secret in it.
@@ -121,17 +122,21 @@ bootstrap-infrastructure has to decide (D) and change first:
    list. A service with `ingress.from: api-gateway` may render them, but then the synthetic load does not
    reach it. The owner decides which of the two changes.
 2. **Secrets behind the edge (D).** Traefik can read every Secret of a namespace that it routes to, and the
-   owner accepted that only for services without Secrets (ADR-52). This service has some.
+   owner accepted that only for services without Secrets (ADR-52). This service has some. The admission policy
+   `vilna-route-secrets` refuses each Secret there that has no entry in `routeSecrets.exemptions` of
+   `platform/addons/admission-policies`, and `routeSecrets.namespaces` must name the namespace.
 3. **Argo Rollouts (D).** The controller watches the namespace of the website alone, and this version watches
    one namespace or all. Until there is a second controller, or one that may read the whole cluster, no web
    pod starts. Its RBAC, its project and `ADDON_EXTRA_NAMESPACES` name the namespace too.
 4. **Edge.** The Gateway needs a listener for the hosts of the service, and `gateway.listeners`,
    `loadNamespaces` and the namespaces of the Traefik provider must name its namespace. A public host also
    needs an entry in `PUBLIC_LABELS` of `pulumi/clusters/_zero_trust.py`.
-5. **Delivery of Secrets.** SealedSecret has to be an allowed kind of the admission rules and of the project,
-   and the namespace has to be in `additionalNamespaces` of the Sealed Secrets controller. The replicator
-   copies only to `edge` and no Secret, so the login of the database and `kafka-ca` do not arrive; without
-   the first the migration waits and the sync stops.
+5. **Delivery of Secrets (D).** This depends on 2. SealedSecret has to be an allowed kind of the admission
+   rules and of the project, and the namespace has to be in `additionalNamespaces` of the Sealed Secrets
+   controller, where ADR-52 allows no namespace with routes today. The replicator copies only to `edge` and
+   no Secret, so the login of the database and `kafka-ca` do not arrive; without the first the migration
+   waits and the sync stops. To let it copy Secrets is a decision of its own, as it could then read all of
+   them.
 6. **Catalog.** The entry `platform/tenancy/tenants/<service>.yaml` needs:
 
    ```yaml
@@ -175,7 +180,11 @@ bootstrap-infrastructure has to decide (D) and change first:
 9. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
    `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml`, and the service in `services`
    (docs/observability.md there, "Enable"). Without them no metric is read and no alert fires.
-10. **Promotion.** The release App has to be installed on this repository, with its rulesets
+10. **Database and Kafka.** Neither add-on exists yet. The service needs the PostgreSQL cluster with its
+    pooler (S25.1, S25.3), the database that `database.name` names and a login role for it (S25.2), and Kafka
+    with the user of the service and the topics of `deploy/kafka/topics.yaml` (S5.3). Without the database
+    the migration fails and the sync stops.
+11. **Promotion.** The release App has to be installed on this repository, with its rulesets
     (docs/service-release.md there). `promote.yml` has the name of the website in it.
     `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
     chart packages must be public, and prod needs the branch `deploy/prod`.

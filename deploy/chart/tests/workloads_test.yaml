@@ -16,6 +16,11 @@ tests:
           value: ghcr.io/vilnacrm-org/php-service-template@sha256:abababababababababababababababababababababababababababababababab
       - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
 
+  - it: prints no plain text into the log of a worker
+    template: templates/workers.yaml
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].command', content: --quiet }
+
   - it: selects no pod of the web Rollout
     template: templates/workers.yaml
     asserts:
@@ -56,3 +61,4 @@ tests:
     asserts:
       - equal: { path: spec.concurrencyPolicy, value: Forbid }
       - contains: { path: 'spec.jobTemplate.spec.template.spec.containers[0].command', content: --days=7 }
+      - contains: { path: 'spec.jobTemplate.spec.template.spec.containers[0].command', content: --quiet }

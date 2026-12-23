@@ -67,6 +67,7 @@ final class LogLineTest extends UnitTestCase
      * @dataProvider credentials
      * @dataProvider wholeValues
      * @dataProvider severalWords
+     * @dataProvider dumps
      * @dataProvider harmless
      */
     public function testScrubsATextAndKeepsTheRest(
@@ -163,6 +164,29 @@ final class LogLineTest extends UnitTestCase
         yield 'a constraint with two keys' => [
             'Key (a)=(Jane) conflicts with existing key (a)=(Joan).',
             'Key (a)=([redacted]) conflicts with existing key (a)=([redacted])',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function dumps(): iterable
+    {
+        yield 'an array of PHP' => [
+            "'password' => 'correct horse', 'size' => 2",
+            "'password' => '[redacted]', 'size' => 2",
+        ];
+        yield 'print_r' => [
+            "[password] => hunter2\n[size] => 2",
+            "[password] => [redacted]\n[size] => 2",
+        ];
+        yield 'print_r of a header' => [
+            "[Authorization] => Token abc\n[size] => 2",
+            "[Authorization] => [redacted]\n[size] => 2",
+        ];
+        yield 'a list' => [
+            '{"password":["a b","c d"],"size":2}',
+            '{"password":[redacted],"size":2}',
         ];
     }
 

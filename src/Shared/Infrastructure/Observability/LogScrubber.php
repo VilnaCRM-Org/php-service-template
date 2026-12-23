@@ -35,14 +35,14 @@ final class LogScrubber
         '~(Failing row contains )\(.*\)~s' => '$1([redacted])',
         // A header holds more than one word.
         <<<'REGEX'
-        ~((?:authorization|cookie)\s*[=:](?!:)\s*+)
+        ~((?:authorization|cookie)\]?\s*(?>=>|[=:](?!:))\s*+)
         (?!["'\\]|\[redacted\]|(?:Bearer|Basic)\b)[^\r\n]+~ix
         REGEX => '$1[redacted]',
         <<<'REGEX'
         ~((?:pass(?:word|wd)|secret|token|authorization|cookie|api[-_]?key)
-        [\w-]*\\*["']?\s*[=:](?!:)\s*\\*)
+        [\w-]*\\*["']?\]?\s*(?>=>|[=:](?!:))\s*\\*)
         (?!["']?(?:\[redacted\]|(?:Bearer|Basic)\b))
-        (?:(["'])(?:\\.|(?!\2)[^\\])*+|[^\s"'&][^\s&]*)~isx
+        (?:(["'])(?:\\.|(?!\2)[^\\])*+|\[[^\]]*+\]?|[^\s"'&][^\s&]*)~isx
         REGEX => '$1$2[redacted]',
     ];
 

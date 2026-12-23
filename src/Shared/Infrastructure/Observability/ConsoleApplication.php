@@ -8,6 +8,7 @@ use Monolog\Level;
 use Monolog\LogRecord;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
  * Symfony prints an exception that ends a command as plain text, with all that its messages
@@ -15,6 +16,17 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 final class ConsoleApplication extends Application
 {
+    /**
+     * @param array<string, string> $origin `service` and `env`: without a kernel that
+     *                                      starts, no service can tell them
+     */
+    public function __construct(
+        KernelInterface $kernel,
+        private readonly array $origin
+    ) {
+        parent::__construct($kernel);
+    }
+
     public function renderThrowable(
         \Throwable $e,
         OutputInterface $output
@@ -46,7 +58,8 @@ final class ConsoleApplication extends Application
             'console',
             Level::Critical,
             'A command failed.',
-            ['exception' => $exception]
+            ['exception' => $exception],
+            $this->origin
         ));
     }
 }
