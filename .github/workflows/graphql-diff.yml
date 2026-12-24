@@ -38,7 +38,7 @@ jobs:
           message: 'feat(#${{ toJSON(github.event.number) }}): generate graphql spec'
 
       - name: GraphQL Inspector
-        uses: kamilkisiela/graphql-inspector@91cefc9d934ccac1b4be9f26f44b6f533c300247 # release-1701263349990
+        uses: graphql-hive/graphql-inspector@2890a60ada5d80eb82e39caba56e81cb8f61f5a1 # release-1797335422438
         with:
           schema: '${{ github.base_ref }}:.github/graphql-spec/spec'
         env:
