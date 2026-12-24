@@ -15,6 +15,14 @@ PRODUCTION_IMAGE ?= php-service-template:production
 TRIVY_IMAGE = aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 SCHEMATHESIS_URL ?= http://localhost:8081
 
+# On a GitHub runner another process sometimes holds port 443. The checks use only APP_HTTP_TEST_PORT, so there Docker
+# publishes the other ports on free ones.
+ifdef GITHUB_ACTIONS
+export HTTP_PORT ?= 0
+export HTTPS_PORT ?= 0
+export HTTP3_PORT ?= 0
+endif
+
 # Executables
 EXEC_PHP      = $(DOCKER_COMPOSE) exec php
 COMPOSER      = $(EXEC_PHP) composer
@@ -55,7 +63,7 @@ endif
 
 # Variables for environment and commands
 FIXER_ENV = PHP_CS_FIXER_IGNORE_ENV=1
-PHP_CS_FIXER_CMD = php ./vendor/bin/php-cs-fixer fix $(git ls-files -om --exclude-standard) --allow-risky=yes --config .php-cs-fixer.dist.php
+PHP_CS_FIXER_CMD = php ./vendor/bin/php-cs-fixer fix $(git ls-files -om --exclude-standard) --allow-risky=yes --sequential --config .php-cs-fixer.dist.php
 COVERAGE_CMD = php -d memory_limit=-1 ./vendor/bin/phpunit --coverage-clover /coverage/coverage.xml
 GITHUB_HOST ?= github.com
 FORMAT ?= markdown
@@ -160,7 +168,7 @@ package-static: ## Run the static analysis and the mutation tests of packages/me
 	$(EXEC_PHP_TEST_ENV) ./vendor/bin/psalm --config=packages/messenger-kafka/psalm.xml --no-progress
 	$(EXEC_PHP_TEST_ENV) sh -c 'cd packages/messenger-kafka && PATH="$$OLDPWD/vendor/bin:$$PATH" \
 		php -d memory_limit=-1 "$$OLDPWD/vendor/bin/infection" --test-framework-options="--testsuite=Unit" \
-		--only-covered --min-covered-msi=90 --show-mutations -j4 --no-progress'
+		--min-covered-msi=90 --show-mutations -j4 --no-progress'
 
 package-api: ## Write the public API of packages/messenger-kafka to its public-api.txt
 	$(DOCKER_COMPOSE) exec -T php php scripts/ci/package-api.php > packages/messenger-kafka/public-api.txt
@@ -222,7 +230,7 @@ build-spectral-docker:
 	$(DOCKER) build -t php-service-template-spectral -f ./docker/spectral/Dockerfile .
 
 infection: ## Run mutations test.
-	$(EXEC_ENV) php -d memory_limit=-1 $(INFECTION) --test-framework-options="--testsuite=Unit" --show-mutations -j8
+	$(EXEC_ENV) php -d memory_limit=-1 $(INFECTION) --test-framework-options="--testsuite=Unit" --with-uncovered --show-mutations -j8
 
 execute-load-tests-script: build-k6-docker ## Execute single load test scenario.
 	tests/Load/execute-load-test.sh $(scenario) $(or $(runSmoke),true) $(or $(runAverage),true) $(or $(runStress),true) $(or $(runSpike),true)

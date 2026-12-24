@@ -6,7 +6,10 @@
 #   docker build -f infrastructure/docker/Dockerfile .
 #
 # The LAST stage is the production image, because the org workflow `service-publish.yml` has no
-# input for a build stage. `Dockerfile.dockerignore` next to this file is its ignore file.
+# input for a build stage. `.dockerignore` in the repository root is its ignore file.
+#
+# Alpine deletes the old builds of a package, so an exact version would break the build within weeks.
+# `~=` pins the major version instead, and the digest of the base image fixes the Alpine branch.
 
 # Every base image is pinned by the digest of its multi-arch index (amd64 and arm64).
 FROM composer/composer:2-bin@sha256:d3e0428ae2845c9a97ffc106720a3eacd8316729f976b760b29c226a84fce6af AS composer
@@ -18,14 +21,15 @@ FROM dunglas/frankenphp:1.14.2-php8.3.38-alpine@sha256:1cb7a8e93cde46994db23661e
 # A download that breaks inside a pipe fails the build.
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 
-WORKDIR /srv/app
-
 COPY --from=php_extension_installer --link /usr/bin/install-php-extensions /usr/local/bin/
 
+WORKDIR /tmp/phpredis
+
 # The extensions outside the PHP source are pinned by commit, which also fixes their content.
-# apcu 5.1.28, phpredis 6.4.0, php-rdkafka 6.0.5.
+# apcu 5.1.28, phpredis 6.4.0, php-rdkafka 6.0.5. The packages are those of $PHPIZE_DEPS.
 RUN set -eux; \
-    apk add --no-cache --virtual .phpize-deps $PHPIZE_DEPS; \
+    apk add --no-cache --virtual .phpize-deps \
+        autoconf~=2 dpkg-dev~=1 dpkg~=1 file~=5 g++~=15 gcc~=15 make~=4 musl-dev~=1 pkgconf~=3 re2c~=4; \
     install-php-extensions \
         intl \
         opcache \
@@ -34,18 +38,18 @@ RUN set -eux; \
         krakjoe/apcu@819fce90c469a5666b1706036cd66120af419f1f \
         arnaud-lb/php-rdkafka@2df0c74170d95d027e6773d3a9afb1fab5917558; \
     # The archive of phpredis lacks the submodule that the installer insists on; it is not needed. \
-    mkdir /tmp/phpredis; \
     curl --fail --silent --show-error --location --proto '=https' \
         https://codeload.github.com/phpredis/phpredis/tar.gz/94d9f04ef060da8c19d62b9566ac8d62ff7f5a83 \
-        | tar -xz -C /tmp/phpredis --strip-components=1; \
-    cd /tmp/phpredis; \
+        | tar -xz --strip-components=1; \
     phpize; \
     ./configure; \
     make -j"$(nproc)"; \
     make install; \
     docker-php-ext-enable redis; \
-    rm -rf /tmp/phpredis; \
+    find . -mindepth 1 -delete; \
     apk del --no-cache .phpize-deps
+
+WORKDIR /srv/app
 
 COPY --link infrastructure/docker/php/conf.d/app.ini $PHP_INI_DIR/conf.d/
 
@@ -58,18 +62,19 @@ ENV PATH="${PATH}:/root/.composer/vendor/bin"
 ENV XDEBUG_MODE=off
 
 RUN apk add --no-cache \
-    acl \
-    bash \
-    bats \
-    curl \
-    file \
-    gettext \
-    git \
-    make
+    acl~=2 \
+    bash~=5 \
+    bats~=1 \
+    curl~=8 \
+    file~=5 \
+    gettext~=1 \
+    git~=2 \
+    make~=4
 
 # xdebug 3.5.3, pinned by commit.
 RUN set -eux; \
-    apk add --no-cache --virtual .phpize-deps $PHPIZE_DEPS linux-headers; \
+    apk add --no-cache --virtual .phpize-deps \
+        autoconf~=2 dpkg-dev~=1 dpkg~=1 g++~=15 gcc~=15 linux-headers~=7 musl-dev~=1 pkgconf~=3 re2c~=4; \
     install-php-extensions \
         xsl \
         zip \
@@ -110,7 +115,7 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 # A path repository is copied, so that the image holds the package and no link to its source.
 ENV COMPOSER_MIRROR_PATH_REPOS=1
 
-RUN apk add --no-cache git unzip
+RUN apk add --no-cache git~=2 unzip~=6
 COPY --from=composer --link /composer /usr/bin/composer
 
 COPY --link composer.* symfony.* ./
@@ -138,9 +143,10 @@ RUN set -eux; \
     apk del --no-cache curl; \
     rm -rf /usr/src /usr/local/include /usr/local/lib/php/build /usr/local/lib/php/doc \
         /usr/local/lib/php/test /usr/local/php /etc/frankenphp /tmp/* /var/cache/apk/*; \
-    cd /usr/local/bin; \
-    rm -f docker-php-* install-php-extensions pear peardev pecl phar phar.phar php-cgi php-config \
-        phpdbg phpize; \
+    for tool in install-php-extensions pear peardev pecl phar phar.phar php-cgi php-config phpdbg phpize; do \
+        rm -f "/usr/local/bin/$tool"; \
+    done; \
+    rm -f /usr/local/bin/docker-php-*; \
     # The binary has cap_net_bind_service as a file capability. A pod that drops ALL capabilities \
     # cannot execute such a file, and port 8080 does not need it. \
     setcap -r /usr/local/bin/frankenphp; \
