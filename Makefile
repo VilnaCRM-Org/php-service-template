@@ -249,7 +249,11 @@ purge: ## Purge cache and logs
 	@rm -rf var/cache/* var/logs/*
 
 up: ## Start the local FrankenPHP stack
-	$(DOCKER_COMPOSE) up --detach --wait
+	@$(DOCKER_COMPOSE) up --detach --wait || { \
+		echo 'The stack did not start. Sockets on its host ports:' >&2; \
+		$$(sudo -n true 2> /dev/null && echo sudo) ss -tuanp '( sport = :80 or sport = :443 or sport = :8081 )' >&2; \
+		exit 1; \
+	}
 
 build: ## Build the local FrankenPHP images
 	$(DOCKER_COMPOSE) build --pull --no-cache
