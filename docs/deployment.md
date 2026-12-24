@@ -139,8 +139,9 @@ merged.
 1. **What judges a release behind the gateway?** The library chart measures a canary only through a route at
    the edge: `analysis` needs `canary.trafficRouting`, and that needs `httpRoute`. Behind the gateway a
    canary gets its share of the pods, and nobody measures it. This chart still has the route and the
-   measured canary, because a test of it refuses a canary that nobody measures. So it passes its checks, but
-   no namespace admits it. *Recommended:* the library chart learns to judge the pods of the new revision by
+   measured canary, because a test of it refuses a canary that nobody measures. So it passes its checks,
+   but it runs in neither kind of namespace: behind the edge the project refuses its kinds and Secrets, and
+   for a service behind the gateway the edge does not attach the route. *Recommended:* the library chart learns to judge the pods of the new revision by
    their own metrics (errors, latency, restarts), as notification-service and user-service each build it for
    themselves now. This chart then drops the route and keeps a measured canary.
 2. **How does the purge run?** The admission policy `vilna-tenancy-load-cronjobs` refuses every CronJob of a
@@ -148,7 +149,7 @@ merged.
    behind `make test-chart` does not know this policy. *Recommended:* the relay purges once a day by itself,
    and the CronJob goes away. That needs no new right on the platform and no extra pod.
 3. **Where do the certificates of Kafka come from?** The owner decides it in 902, "Turn it on", step 1.
-   Without it there is no `kafka-ca` and no worker starts. *Recommended,* as in 902: a private authority of
+   Without it there is no `kafka-ca`, and neither a web pod nor a worker starts. *Recommended,* as in 902: a private authority of
    cert-manager.
 4. **Where does the API gateway keep its Secrets?** No request reaches a service behind the gateway before
    the gateway runs, and it waits for this decision in 910. *Recommended,* as there: a namespace only for

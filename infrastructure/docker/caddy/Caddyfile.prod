@@ -34,6 +34,7 @@
                     replace api_key REDACTED
                     replace phone REDACTED
                     replace query REDACTED
+                    replace variables REDACTED
                     replace username REDACTED
                     replace email REDACTED
                 }

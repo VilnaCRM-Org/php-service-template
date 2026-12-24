@@ -1,5 +1,6 @@
 # The ignore file of infrastructure/docker/Dockerfile, the only one that copies files of the
-# repository; nothing builds the root Dockerfile any more. It starts from nothing, so a new file never reaches an image by accident.
+# repository; nothing builds the root Dockerfile any more. It starts from nothing, so a new file
+# never reaches an image by accident.
 *
 !bin/
 !composer.json
@@ -30,9 +31,12 @@ config/jwt/
 **/*.p8
 **/*.pem
 **/*.pfx
-**/*.sql
+public/**/*.sql
 **/.netrc
 **/.npmrc
 **/auth.json
-**/id_*
+**/id_dsa*
+**/id_ecdsa*
+**/id_ed25519*
+**/id_rsa*
 config/reference.php

@@ -20,6 +20,7 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | S13.7: `deployed-verify` runs after a deploy | Only the declaration `deploy/verify.yaml` | The org workflow does not exist (S37.3) |
 | ADR-T9: Valkey in Compose | None | A local cache in files is enough; Valkey is optional (`cache.secret`) |
 | PT-FR-15: kubeconform in CI | The admission rules of the platform, in `make test-chart` | The website; they check more than the shape |
+| T24.4.3: a CI run with a broken arm64 `rdkafka` | Tried on amd64, by hand: `check-image.sh` fails with "PHP lacks rdkafka" | The arm64 job runs the same script. A pull request only to turn CI red is still to do |
 | PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |
 | The root `Dockerfile` becomes the production image | `infrastructure/docker/Dockerfile` | Pull request 163 edits the root file, which nothing builds any more. The owner closes 163 and deletes the file |
 | PostgreSQL 19 | 19 in the chart, 16 in Compose and CI | Assumption A9; E25 moves both. The migration ran on 19 once, by hand |

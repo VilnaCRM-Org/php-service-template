@@ -42,7 +42,8 @@ docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc '
     -o -path "/srv/app/config/secrets" -o -path "/srv/app/config/jwt" \) -print)"
   [ -z "$found" ] || { echo "not for an image: $found" >&2; exit 1; }
   found="$(find /srv/app -path /srv/app/vendor -prune -o \( -name "*.pem" -o -name "*.key" -o -name "*.p12" \
-    -o -name "auth.json" \) -print)"
+    -o -name "*.p8" -o -name "*.pfx" -o -name "*.jks" -o -name "id_rsa*" -o -name "id_ed25519*" -o -name ".npmrc" \
+    -o -name ".netrc" -o -name "auth.json" \) -print)"
   [ -z "$found" ] || { echo "a key is in the image: $found" >&2; exit 1; }
   modules="$(php -m)"
   for module in apcu intl pcntl pdo_pgsql rdkafka redis "Zend OPcache"; do
@@ -94,6 +95,9 @@ grep -qi 'cache-control: no-store' <<< "$headers" || fail "a cache may store /ve
 # The application logs the page that a visitor came from.
 docker exec "$container" wget -q -O /dev/null --header 'Referer: https://a.example/?token=referer-check&mail=jane@example.com' \
   http://127.0.0.1:8080/api/missing > /dev/null 2>&1 || true
+# A GraphQL client sends what a person typed in these two.
+docker exec "$container" wget -q -O /dev/null \
+  'http://127.0.0.1:8080/api/graphql?query=%7Bjane@example.com%7D&variables=%7B%22mail%22:%22jane@example.com%22%7D' > /dev/null 2>&1 || true
 grep -q '"title"' <<< "$(request 8080/api/docs)" || fail "/api/docs does not answer"
 # A browser gets a page that needs the bundles of config/bundles.php.
 page="$(docker exec "$container" wget -q -O - --header 'Accept: text/html' http://127.0.0.1:8080/api/docs 2>&1 || true)"
@@ -108,7 +112,7 @@ if grep -vE '^\{.*\}$' <<< "$logs"; then fail "a log line above is not JSON"; fi
 if grep -E 'Failed to (save|open)|Read-only file system|Permission denied' <<< "$logs" | head -n 3; then
   fail "the application writes outside /tmp"
 fi
-if grep -E 'referer-check|jane@example' <<< "$logs"; then fail "personal data is in the logs"; fi
+if grep -E 'referer-check|jane(@|%40)example' <<< "$logs"; then fail "personal data is in the logs"; fi
 if grep '"handled request"' <<< "$logs" | grep -v '"trace_id":"[0-9a-f]\{32\}"'; then
   fail "an access log line above has no trace_id"
 fi
