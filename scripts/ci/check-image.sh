@@ -51,6 +51,17 @@ docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc '
 ' || fail "the content of the image is wrong"
 echo "ok  the content"
 
+# Docker hides both files in every container, so read them from the layers of the image.
+layers="$(mktemp -d)"
+docker save "$image" | tar -x -C "$layers"
+network="$(for file in resolv.conf hosts; do
+  find "$layers" -type f -exec tar -xOf {} "etc/$file" \; 2> /dev/null
+done)"
+rm -rf "$layers"
+[[ "$network" == $'127.0.0.1\tlocalhost\n::1\tlocalhost' ]] ||
+  fail "/etc/resolv.conf or /etc/hosts comes from the build machine"
+echo "ok  no network files of the build machine"
+
 for config in Caddyfile.prod Caddyfile.worker; do
   docker run --rm "${restricted[@]}" "$image" \
     frankenphp validate --config "/etc/caddy/$config" --adapter caddyfile > /dev/null 2>&1 ||
@@ -63,10 +74,10 @@ request() {
   docker exec "$container" wget -q -O - "http://127.0.0.1:$1" 2>&1 || true
 }
 for _ in $(seq 30); do
-  [ "$(request 8080/ping)" = pong ] && break
+  [[ "$(request 8080/ping)" = pong ]] && break
   sleep 1
 done
-[ "$(request 8080/ping)" = pong ] || { docker logs "$container" >&2; fail "/ping does not answer"; }
+[[ "$(request 8080/ping)" = pong ]] || { docker logs "$container" >&2; fail "/ping does not answer"; }
 grep -q '^# TYPE frankenphp_' <<< "$(request 9090/metrics)" || fail "no metrics on 9090"
 grep -q '404' <<< "$(request 8080/metrics)" || fail "the public port serves /metrics"
 # No database: liveness is green and readiness is not.
@@ -75,7 +86,7 @@ grep -q '500\|503' <<< "$(request 8080/api/health)" || fail "/api/health is gree
 version="$(request 8080/version.json)"
 headers="$(docker exec "$container" wget -q -S -O /dev/null http://127.0.0.1:8080/version.json 2>&1 || true)"
 [[ "$version" =~ ^\{\"commit\":\"([0-9a-f]{40}|unknown)\"\}$ ]] || fail "/version.json is wrong: $version"
-[ -z "$commit" ] || [ "${BASH_REMATCH[1]}" = "$commit" ] || fail "/version.json does not name $commit"
+[[ -z "$commit" ]] || [[ "${BASH_REMATCH[1]}" = "$commit" ]] || fail "/version.json does not name $commit"
 grep -qi 'cache-control: no-store' <<< "$headers" || fail "a cache may store /version.json"
 # The application logs the page that a visitor came from.
 docker exec "$container" wget -q -O /dev/null --header 'Referer: https://a.example/?token=referer-check&mail=jane@example.com' \
@@ -101,12 +112,12 @@ echo "ok  the logs"
 if text="$(docker exec "$container" php bin/console messenger:consume --quiet jane@example.com 2>&1)"; then
   fail "a transport that does not exist is consumed"
 fi
-if [ -z "$text" ] || grep -vE '^\{.*\}$' <<< "$text"; then fail "a failed command does not write JSON"; fi
+if [[ -z "$text" ]] || grep -vE '^\{.*\}$' <<< "$text"; then fail "a failed command does not write JSON"; fi
 if grep -q 'jane@example' <<< "$text"; then fail "a failed command writes personal data"; fi
 echo "ok  the console"
 
 docker stop --time 30 "$container" > /dev/null
 code="$(docker inspect "$container" --format '{{.State.ExitCode}}')"
-[ "$code" = 0 ] || fail "SIGTERM ends the server with $code"
+[[ "$code" = 0 ]] || fail "SIGTERM ends the server with $code"
 echo "ok  SIGTERM"
 echo "check-image: passed"

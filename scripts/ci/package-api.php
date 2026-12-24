@@ -16,7 +16,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use VilnaCRM\MessengerKafka as Package;
 
-require dirname(__DIR__, 2) . '/vendor/autoload.php';
+require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 $package = dirname(__DIR__, 2) . '/packages/messenger-kafka';
 $public = [

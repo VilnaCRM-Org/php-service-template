@@ -26,19 +26,19 @@ fail() {
 }
 
 version="$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)( .*)?$/\1/p' "$package/CHANGELOG.md" | head -n 1)"
-[ -n "$version" ] || fail "$package/CHANGELOG.md has no version"
-[ -z "${1:-}" ] || [ "$1" = "messenger-kafka/v$version" ] || fail "the tag $1 is not messenger-kafka/v$version"
+[[ -n "$version" ]] || fail "$package/CHANGELOG.md has no version"
+[[ -z "${1:-}" ]] || [[ "$1" = "messenger-kafka/v$version" ]] || fail "the tag $1 is not messenger-kafka/v$version"
 grep -qF "\"vilnacrm/messenger-kafka\": \"$version\"" composer.json ||
   fail "composer.json does not install $version, the version of the changelog"
 
 "${php[@]}" scripts/ci/package-api.php > "$workdir/current.txt"
-[ -s "$workdir/current.txt" ] || fail "the public API is empty"
+[[ -s "$workdir/current.txt" ]] || fail "the public API is empty"
 diff -u "$package/public-api.txt" "$workdir/current.txt" ||
   fail "public-api.txt is old: run \`make package-api\` and decide about the version"
 
 previous="$(git tag --list 'messenger-kafka/v[0-9]*' | sed 's#^messenger-kafka/v##' |
   { cat; echo "$version"; } | sort -uV | awk -v version="$version" '$0 == version { exit } { last = $0 } END { print last }')"
-if [ -z "$previous" ]; then
+if [[ -z "$previous" ]]; then
   echo "check-package: passed ($version, the first release)"
   exit 0
 fi
@@ -54,8 +54,8 @@ added="$(comm -13 <(sort "$workdir/previous.txt") <(sort "$workdir/current.txt")
 
 IFS=. read -r major minor _ <<< "$version"
 IFS=. read -r old_major old_minor _ <<< "$previous"
-if [ -n "$broken$added" ] && [ "$major" = "$old_major" ] &&
-  { [ "$major" != 0 ] || [ "$minor" = "$old_minor" ]; }; then
+if [[ -n "$broken$added" ]] && [[ "$major" = "$old_major" ]] &&
+  { [[ "$major" != 0 ]] || [[ "$minor" = "$old_minor" ]]; }; then
   printf '%s\n' "$broken" "$added" | sed '/^$/d; s/^/  /' >&2
   fail "$version breaks the users of $previous (above) and needs a new major version (before 1.0.0: minor)"
 fi

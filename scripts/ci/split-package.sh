@@ -19,7 +19,7 @@ version="${BASH_REMATCH[1]}"
 cd "${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 if [[ "$url" == git@* ]]; then
-  [ -n "${DEPLOY_KEY:-}" ] || {
+  [[ -n "${DEPLOY_KEY:-}" ]] || {
     echo "split-package: the secret PACKAGE_SPLIT_DEPLOY_KEY of the environment package-release is missing" >&2
     exit 1
   }

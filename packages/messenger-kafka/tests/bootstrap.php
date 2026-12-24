@@ -7,4 +7,4 @@ $installed = array_filter(
     is_file(...)
 );
 
-require reset($installed);
+require_once reset($installed);

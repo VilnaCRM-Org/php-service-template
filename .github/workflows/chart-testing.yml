@@ -68,7 +68,8 @@ jobs:
         run: |
           set -euo pipefail
           fetch() {
-            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --output "$2" "$1"
+            local url="$1" file="$2"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --output "$file" "$url"
           }
           fetch "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz" "$RUNNER_TEMP/helm.tar.gz"
           echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tar.gz" | sha256sum --check --strict -

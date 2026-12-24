@@ -26,7 +26,7 @@ declare -A allowed=(
 
 while IFS= read -r file; do
   name="${file#"$chart/templates/"}"
-  if [ -z "${allowed[$name]+set}" ]; then
+  if [[ -z "${allowed[$name]+set}" ]]; then
     fail "$file is not a template of a thin chart; what it renders belongs to vilna-service"
     continue
   fi
@@ -37,8 +37,8 @@ done < <(find "$chart/templates" -type f | sort)
 
 grep -qF 'include "vilna-service.all"' "$chart/templates/_helpers.tpl" ||
   fail "the chart does not render vilna-service.all"
-[ "$(grep -cE '^[[:space:]]*- name:' "$chart/Chart.yaml")" = 1 ] ||
+[[ "$(grep -cE '^[[:space:]]*- name:' "$chart/Chart.yaml")" = 1 ]] ||
   fail "Chart.yaml may have one dependency only, vilna-service"
 
-[ "$failed" = 0 ] || exit 1
+[[ "$failed" = 0 ]] || exit 1
 echo "check-chart-thin: passed"

@@ -11,7 +11,7 @@ pattern='sqs|localstack|aws/aws-sdk|\bAws\\|\bAWS_|amazonaws|cloudwatch|\bEMF\b|
 paths=()
 for path in bin composer.json config deploy docker-compose*.yml .env .env.test features \
   infrastructure Makefile packages src templates tests workspace.dsl README.md docs; do
-  [ ! -e "$path" ] || paths+=("$path")
+  [[ ! -e "$path" ]] || paths+=("$path")
 done
 
 if git grep --untracked --line-number --ignore-case --perl-regexp "$pattern" -- "${paths[@]}" \

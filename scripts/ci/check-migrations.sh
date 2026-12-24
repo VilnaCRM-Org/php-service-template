@@ -33,7 +33,7 @@ while IFS= read -r file; do
   # Take out what is safe first: a new table, a new column with a default, and a rule that goes.
   found="$(statements "$file" | sed -E 's/CREATE +TABLE.*//I; s/ADD +[^,;]*DEFAULT[^,;]*//Ig
     s/DROP +(DEFAULT|NOT +NULL|IDENTITY|EXPRESSION)//Ig' | grep -iE -e "$removes" || true)"
-  [ -n "$found" ] || continue
+  [[ -n "$found" ]] || continue
   if grep -qF "$marker" "$file"; then
     contracts+=("$file")
     continue
@@ -43,9 +43,9 @@ while IFS= read -r file; do
   failed=1
 done < <(find migrations -name '*.php' | sort)
 
-if [ -n "$base" ] && ! git diff --quiet "$base" -- src; then
+if [[ -n "$base" ]] && ! git diff --quiet "$base" -- src; then
   for file in "${contracts[@]:-}"; do
-    [ -n "$file" ] || continue
+    [[ -n "$file" ]] || continue
     if ! git cat-file -e "$base:$file" 2> /dev/null; then
       echo "check-migrations: $file is a contract migration, and the same change edits src/." >&2
       failed=1
@@ -53,5 +53,5 @@ if [ -n "$base" ] && ! git diff --quiet "$base" -- src; then
   done
 fi
 
-[ "$failed" = 0 ] || exit 1
+[[ "$failed" = 0 ]] || exit 1
 echo "check-migrations: passed"

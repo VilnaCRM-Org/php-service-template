@@ -46,8 +46,8 @@ grep -qx "Digest: $digest" "$workdir/pull.log" ||
 cmp "$workdir/vilna-service-$version.tgz" "$chart/charts/vilna-service-$version.tgz" ||
   fail "helm dependency build fetched another package than the recorded digest"
 
-if [ -z "${CHART_ADMISSION_CHECKER:-}" ]; then
-  [ "${CI:-}" != true ] || fail "CHART_ADMISSION_CHECKER is required in CI"
+if [[ -z "${CHART_ADMISSION_CHECKER:-}" ]]; then
+  [[ "${CI:-}" != true ]] || fail "CHART_ADMISSION_CHECKER is required in CI"
   echo "SKIPPED: the admission check, CHART_ADMISSION_CHECKER is not set"
 fi
 
@@ -66,17 +66,17 @@ edge_kinds=' AnalysisTemplate ConfigMap HTTPRoute HorizontalPodAutoscaler PodDis
 
 for environment in local test prod; do
   namespace="$service"
-  [ "$environment" != test ] || namespace="$service-test"
+  [[ "$environment" != test ]] || namespace="$service-test"
   values=(-f "$chart/values-$environment.yaml" "${image[@]}")
   "$helm" lint --strict "$chart" --namespace "$namespace" "${values[@]}"
   "$helm" template "$service" "$chart" --namespace "$namespace" "${values[@]}" > "$output/$environment.yaml"
-  if [ -n "${CHART_ADMISSION_CHECKER:-}" ]; then
+  if [[ -n "${CHART_ADMISSION_CHECKER:-}" ]]; then
     python3 "$CHART_ADMISSION_CHECKER" check "$output/$environment.yaml" --namespace "$namespace"
     echo "ok  $environment passes the admission rules"
   fi
   others="$(sed -nE 's/^kind: "?([A-Za-z]+)"?$/\1/p' "$output/$environment.yaml" | sort -u |
     while read -r kind; do [[ "$edge_kinds" == *" $kind "* ]] || printf ' %s' "$kind"; done)"
-  [ -z "$others" ] || echo "NOTE: the project of a service behind the edge does not admit from $environment:$others"
+  [[ -z "$others" ]] || echo "NOTE: the project of a service behind the edge does not admit from $environment:$others"
 done
 
 # A sealed Secret goes only into the render of its own environment.
@@ -84,7 +84,8 @@ mkdir -p "$chart/sealed/test"
 printf 'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: example\n' \
   > "$chart/sealed/test/example.yaml"
 render() {
-  "$helm" template "$service" "$chart" -f "$chart/values-$1.yaml" "${image[@]}"
+  local environment="$1"
+  "$helm" template "$service" "$chart" -f "$chart/values-$environment.yaml" "${image[@]}"
 }
 grep -q '^kind: SealedSecret$' <<< "$(render test)" || fail "sealed/test is not in the render of test"
 ! grep -q '^kind: SealedSecret$' <<< "$(render prod)" || fail "sealed/test is in the render of prod"

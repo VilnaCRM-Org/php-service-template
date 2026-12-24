@@ -15,6 +15,9 @@ FROM mlocati/php-extension-installer:2.2@sha256:37b9412cf65a69c259094045587288c1
 # PHP with the extensions that the application needs at run time, and nothing else.
 FROM dunglas/frankenphp:1.14.2-php8.3.38-alpine@sha256:1cb7a8e93cde46994db23661eb346035e6c90be45d4718c50e031299b601a1eb AS frankenphp_base
 
+# A download that breaks inside a pipe fails the build.
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+
 WORKDIR /srv/app
 
 COPY --from=php_extension_installer --link /usr/bin/install-php-extensions /usr/local/bin/
@@ -79,20 +82,21 @@ COPY --link infrastructure/docker/php/conf.d/app.dev.ini $PHP_INI_DIR/conf.d/
 COPY --link --chmod=755 infrastructure/docker/php/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link infrastructure/docker/caddy/Caddyfile /etc/caddy/Caddyfile
 
-RUN mv "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
-RUN git config --global --add safe.directory /srv/app
+RUN mv "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"; \
+    git config --global --add safe.directory /srv/app
 
 COPY --link composer.* symfony.* ./
 COPY --link packages packages
 RUN set -eux; \
-    CAPTAINHOOK_DISABLE=true composer install --prefer-dist --no-interaction --no-progress --no-scripts --no-autoloader; \
+    CAPTAINHOOK_DISABLE=true composer install --prefer-dist --no-interaction --no-progress \
+        --no-scripts --no-autoloader; \
     composer clear-cache
 
 COPY --link . ./
 RUN composer dump-autoload --optimize
 
 ENTRYPOINT ["docker-entrypoint"]
-HEALTHCHECK --start-period=180s CMD curl -fsS http://localhost:8081/ping || exit 1
+HEALTHCHECK --start-period=180s CMD ["curl", "-fsS", "http://localhost:8081/ping"]
 CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
 
 # The application without development packages, with a compiled container.
@@ -146,7 +150,10 @@ RUN set -eux; \
     # Only these directories go into the final image. \
     mkdir /rootfs; \
     cp -a /bin /etc /home /lib /root /sbin /srv /tmp /usr /var /rootfs/; \
-    install -d /rootfs/dev /rootfs/proc /rootfs/run /rootfs/sys
+    install -d /rootfs/dev /rootfs/proc /rootfs/run /rootfs/sys; \
+    # The builder mounts its own files here during a RUN; they must not go into the image. \
+    rm -f /rootfs/etc/resolv.conf; \
+    printf '127.0.0.1\tlocalhost\n::1\tlocalhost\n' > /rootfs/etc/hosts
 
 FROM scratch AS frankenphp_prod
 

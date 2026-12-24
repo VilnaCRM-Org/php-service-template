@@ -16,21 +16,22 @@ fail() {
   exit 1
 }
 
-[ -f "$declaration" ] || fail "$declaration is missing"
+[[ -f "$declaration" ]] || fail "$declaration is missing"
 
 # value <section> <key>: a scalar one level below a top-level section.
 value() {
-  awk -v section="$1:" -v key="$2:" '
+  local section="$1" key="$2"
+  awk -v section="$section:" -v key="$key:" '
     /^[^ #]/ { in_section = ($1 == section) }
     in_section && $1 == key { print $2; exit }' "$declaration"
 }
 
-[ "$(awk '$1 == "schemaVersion:" { print $2 }' "$declaration")" = 1 ] || fail "schemaVersion must be 1"
+[[ "$(awk '$1 == "schemaVersion:" { print $2 }' "$declaration")" = 1 ]] || fail "schemaVersion must be 1"
 
 target="$(value quality target)"
 [[ "$target" =~ ^[a-z][a-z0-9-]*$ ]] || fail "quality.target must name a make target, got '$target'"
 grep -qE "^$target:" Makefile || fail "quality.target '$target' is not in the Makefile"
-if [ "${1:-}" = --print-target ]; then
+if [[ "${1:-}" = --print-target ]]; then
   echo "$target"
   exit 0
 fi
@@ -39,9 +40,9 @@ for path in liveness readiness; do
   [[ "$(value smoke "$path")" == /* ]] || fail "smoke.$path must be a path"
 done
 specification="$(value suites openapi)"
-[ -f "$specification" ] || fail "suites.openapi names no file: '$specification'"
+[[ -f "$specification" ]] || fail "suites.openapi names no file: '$specification'"
 scenario="$(value suites k6)"
-[ -f "tests/Load/scripts/$scenario.js" ] || fail "suites.k6 names no scenario: '$scenario'"
+[[ -f "tests/Load/scripts/$scenario.js" ]] || fail "suites.k6 names no scenario: '$scenario'"
 
 # The declared target runs in the job `quality`, and nothing is published without it.
 # shellcheck disable=SC2016 # the text of the workflow
