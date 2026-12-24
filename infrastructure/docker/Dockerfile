@@ -124,14 +124,14 @@ RUN composer install --prefer-dist --no-dev --no-autoloader --no-scripts --no-pr
 
 COPY --link . ./
 # The configuration comes only from the environment: the runtime does not look for a .env file.
-# The warm-up needs a value for each variable without a default. These exist for one command, connect
+# The console needs a value for each variable without a default. These exist for one command, connect
 # to nothing and are not compiled in.
 RUN set -eux; \
     composer config --json extra.runtime '{"disable_dotenv": true}'; \
     composer dump-autoload --classmap-authoritative --no-dev; \
     APP_SECRET=build DB_URL=postgresql://build@127.0.0.1/build DB_VERSION=16 \
     KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9 KAFKA_CLIENT_ID=build MESSENGER_TRANSPORT_DSN=kafka://default \
-        php bin/console cache:warmup --no-debug; \
+        sh -c 'php bin/console cache:warmup --no-debug && php bin/console assets:install public --no-debug'; \
     rm -rf /tmp/cache var/cache var/log packages infrastructure composer.* symfony.lock; \
     chmod -R a=rX /srv/app
 

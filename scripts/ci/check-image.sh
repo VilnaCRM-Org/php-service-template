@@ -98,6 +98,8 @@ grep -q '"title"' <<< "$(request 8080/api/docs)" || fail "/api/docs does not ans
 # A browser gets a page that needs the bundles of config/bundles.php.
 page="$(docker exec "$container" wget -q -O - --header 'Accept: text/html' http://127.0.0.1:8080/api/docs 2>&1 || true)"
 grep -qi '<!doctype html' <<< "$page" || fail "/api/docs does not answer a browser"
+script="$(request 8080/bundles/apiplatform/swagger-ui/swagger-ui-bundle.js | head -c 2000 || true)"
+grep -q 'swagger-ui' <<< "$script" || fail "the scripts of /api/docs are not in the image"
 echo "ok  the server"
 
 # Each line is JSON, and none tells that a path of the image is not writable.

@@ -1,3 +1,4 @@
+# Test is a cluster of its own, so the names are those of prod.
 database:
   host: pg-pooler.databases.svc.cluster.local
   migrationHost: pg-rw.databases.svc.cluster.local

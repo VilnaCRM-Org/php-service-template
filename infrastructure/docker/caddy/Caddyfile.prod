@@ -33,6 +33,7 @@
                     replace secret REDACTED
                     replace api_key REDACTED
                     replace phone REDACTED
+                    replace query REDACTED
                     replace username REDACTED
                     replace email REDACTED
                 }
@@ -63,6 +64,14 @@
     handle /metrics {
         log_skip
         respond 404
+    }
+
+    # The scripts and styles of /api/docs. PHP never sees them, so they have no trace id.
+    handle /bundles/* {
+        log_skip
+        root * /srv/app/public
+        encode zstd gzip
+        file_server
     }
 
     # Readiness is /api/health, answered by the application.

@@ -107,7 +107,7 @@ check-security: ## Checks security issues in project dependencies. Without argum
 	$(EXEC_ENV) $(SYMFONY_BIN) security:check
 
 psalm: ## A static analysis tool for finding errors in PHP applications
-	$(EXEC_ENV) $(PSALM)
+	$(EXEC_ENV) $(PSALM) --no-diff
 
 psalm-security: ## Psalm security analysis
 	$(EXEC_ENV) $(PSALM) --taint-analysis
@@ -193,7 +193,8 @@ check-image: ## Build the production image and check it the way the cluster runs
 
 scan-image: ## Fail on a critical vulnerability or a secret in the production image
 	$(DOCKER) save $(PRODUCTION_IMAGE) | $(DOCKER) run --rm --interactive --entrypoint sh $(TRIVY_IMAGE) -c \
-		'cat > /tmp/image.tar && trivy image --input /tmp/image.tar --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress'
+		'cat > /tmp/image.tar && trivy image --input /tmp/image.tar --scanners secret --severity HIGH,CRITICAL --exit-code 1 --no-progress && \
+		trivy image --input /tmp/image.tar --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress'
 
 # publish.yml runs it before anything is built (deploy/verify.yaml).
 quality: composer-lock-check validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-static package-tests ## Run what must pass before a publish

@@ -23,10 +23,11 @@ the server on stdout, those of the application on stderr. An application line ha
 `trace_id` and `span_id`; the line "A command failed." has only the first two. The trace id is taken from
 the `traceparent` header of the request or made new, and the answer carries it in `X-Trace-Id`. Tokens,
 passwords and addresses of people are removed, also from the messages of exceptions. A text is cleaned by
-patterns, which cannot know every form, so log no dump of a value that holds a secret.
+patterns, which cannot know every form, so log no dump of a value that holds a secret. The server logs the
+path of a request as it is, so put no address of a person into a path.
 
 `make check-image` builds the image and checks all of this under the restrictions of the cluster.
-`make scan-image` fails on a critical vulnerability or a secret in it.
+`make scan-image` fails on a critical vulnerability, or on a private key or another secret that Trivy rates high or critical.
 
 ### Settings
 
@@ -64,9 +65,9 @@ What the chart expects in its namespace. It holds no value of any of them:
 | Name | Keys | Made by |
 | --- | --- | --- |
 | Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
-| Secret `pg-role-template` | `username`, `password` | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, docs/databases.md there) |
+| Secret `pg-role-template` | `username`, `password` | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, proposed in 905) |
 | Secret `kafka-user-php-service-template` | `password` | A maintainer, as a SealedSecret like the first one |
-| ConfigMap `kafka-ca` | `ca.crt` | The platform, for each service with the egress class `kafka` (`authorities.kafka` in `platform/tenancy/values.yaml`) |
+| ConfigMap `kafka-ca` | `ca.crt` | The platform, for each service with the egress class `kafka` (`authorities.kafka` in `platform/tenancy/values.yaml`, proposed in 902) |
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
@@ -78,7 +79,8 @@ A maintainer seals `app-secret` with `kubeseal` and the certificate of the clust
 as `deploy/chart/sealed/<env>/<name>.yaml`, one SealedSecret in a file. The chart renders the files of its
 own environment and refuses any other kind there. The admission rules of the platform list the kind
 SealedSecret with [its pull request 910](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/910);
-until that is merged `make test-chart` fails with the first file.
+until that is merged, and `chart-testing.yml` names a commit with it, `make test-chart` fails with the first
+file.
 
 ### Cache
 
@@ -111,21 +113,23 @@ the schema only grew, the older code still works.
 The org workflows `release-pr.yml` and `promote.yml` do the rest; this repository has no promote
 workflow.
 
-A promotion to prod reads `/version.json` until every pod answers with the released commit.
+A promotion to prod reads `/version.json` until every pod answers with the released commit. It asks a public
+host, so for a service behind the gateway the platform still needs another way (To do, 7).
 
 ## Before the first deploy
 
 The service cannot run on the platform yet. bootstrap-infrastructure prepares the backends in
 [910](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/910) (`docs/backend-launch.md` there,
 with the order of the steps). Nothing here overrides that file. The pull requests 902, 904, 905, 906 and
-910 there are drafts: what a row below takes from them holds when they are merged.
+910 there are drafts, and one pull request may replace them: what this page takes from them holds when it is
+merged.
 
-### Settled
+### Answered
 
 | Question | Answer | Where |
 | --- | --- | --- |
 | Which kinds may the project render? | A service with `ingress.from: api-gateway` may render the kinds of this chart; the project of a service behind the edge keeps its short list. One object is still refused, the CronJob: see question 2 | `scripts/platform_tenancy.py`, on `main` |
-| May a service with Secrets have a route at the edge? | No. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute` | ADR-52, accepted |
+| May a service with Secrets have a route at the edge? | Not under ADR-52. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute`. Only a new decision of the owner changes that | ADR-52, accepted |
 | Who runs its Rollout? | A controller of its own, `argo-rollouts-<service>` | Merged for the CRM in [911](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/911), prepared for four backends in 910 |
 | How do Secrets arrive? | As SealedSecrets: those of the service in its chart, the password of the database through `databases.<login>.copy` | Proposed in 910, [905](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/905), [902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) |
 | Is the quota `small` enough? | Yes, behind the gateway: see [Quota](#quota) | |
@@ -186,14 +190,17 @@ with the order of the steps). Nothing here overrides that file. The pull request
 5. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
    `BASELINES` and its mergers in `MERGERS`. It knows the version line of `package.json`, and with 910
    those of `Cargo.toml` and `Cargo.lock`, but `autorelease.yml` writes the version into `composer.json`.
-   That line must be accepted too, else each release after the first changelog is refused.
+   That line must be accepted too, else each release after the first changelog is refused. `release-pr.yml` has a fixed list of services; 910 adds
+   four, any other service needs its entry.
 6. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`, `workloads`,
    `metrics.clients` (which replaces the list of the base values, so keep `argo-rollouts` in it),
    `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml` (docs/backend-launch.md
    there, "Switch on the metrics"). Without them no metric is read and no alert fires.
 7. **Promotion.** The release App has to be installed on the repository, with its rulesets
    (docs/service-release.md there), its image and chart packages must be public, and prod needs the branch
-   `deploy/prod`.
+   `deploy/prod`. `promote.yml` and `service-rollback.yml` offer only `website` and `crm`, and `SITES` in
+   `scripts/_site_probe.py` has only their hosts. 910 leaves this open: the service has to be added, with a
+   way to read the released commit of a service that has no public host.
 
 ### Quota
 
