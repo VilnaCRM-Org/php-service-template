@@ -17,6 +17,7 @@
 **/.env*
 **/*.md
 **/*.log
+**/.phpunit.result.cache
 **/tests/
 packages/*/vendor/
 packages/*/composer.lock

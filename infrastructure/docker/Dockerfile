@@ -142,11 +142,15 @@ RUN set -eux; \
     setcap -r /usr/local/bin/frankenphp; \
     apk del --no-cache libcap libcap-getcap libcap-setcap libcap-utils; \
     mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
-    rm -f "$PHP_INI_DIR/php.ini-development"
+    rm -f "$PHP_INI_DIR/php.ini-development"; \
+    # Only these directories go into the final image. \
+    mkdir /rootfs; \
+    cp -a /bin /etc /home /lib /root /sbin /srv /tmp /usr /var /rootfs/; \
+    install -d /rootfs/dev /rootfs/proc /rootfs/run /rootfs/sys
 
 FROM scratch AS frankenphp_prod
 
-COPY --from=runtime / /
+COPY --from=runtime /rootfs /
 COPY --link infrastructure/docker/php/conf.d/app.prod.ini /usr/local/etc/php/conf.d/
 COPY --link infrastructure/docker/caddy/Caddyfile.prod infrastructure/docker/caddy/Caddyfile.worker /etc/caddy/
 COPY --from=vendor /srv/app /srv/app

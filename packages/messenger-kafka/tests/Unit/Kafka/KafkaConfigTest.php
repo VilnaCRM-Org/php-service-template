@@ -87,7 +87,8 @@ final class KafkaConfigTest extends TestCase
     {
         $this->expectException(InvalidConfiguration::class);
 
-        new KafkaConfig(...$settings + ['bootstrapServers' => 'kafka:9092', 'clientId' => 'core']);
+        $settings += ['bootstrapServers' => 'kafka:9092', 'clientId' => 'core'];
+        self::fail('It was made for ' . (new KafkaConfig(...$settings))->clientId);
     }
 
     /**
