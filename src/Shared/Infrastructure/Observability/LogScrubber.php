@@ -38,12 +38,13 @@ final class LogScrubber
         ~((?:authorization|cookie)\]?\s*(?>=>|[=:](?!:))\s*+)
         (?!["'\\]|\[redacted\]|(?:Bearer|Basic)\b)[^\r\n]+~ix
         REGEX => '$1[redacted]',
+        // Where a list or an object ends is not certain in a text, so all of the rest goes.
         <<<'REGEX'
         ~((?:pass(?:word|wd)|secret|token|authorization|cookie|api[-_]?key)
         [\w-]*\\*["']?\]?\s*(?>=>|[=:](?!:))\s*\\*)
         (?!["']?(?:\[redacted\]|(?:Bearer|Basic)\b))
         (?:(["'])(?:\\.|(?!\2)[^\\])*+
-        |\[[^][]*+(?:\](?=[\s,;})&]|\z)|\z)
+        |(?:[[{]|array\s*\().*
         |[^\s"'&][^\s&]*)~isx
         REGEX => '$1$2[redacted]',
     ];

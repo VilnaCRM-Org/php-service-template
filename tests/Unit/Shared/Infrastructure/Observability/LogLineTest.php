@@ -187,27 +187,27 @@ final class LogLineTest extends UnitTestCase
         ];
         yield 'a list' => [
             '{"password":["a b","c d"],"size":2}',
-            '{"password":[redacted],"size":2}',
+            '{"password":[redacted]',
         ];
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<array{string, string}>
      */
     public function brackets(): iterable
     {
-        yield 'a bracket at the start' => [
-            'password=[abc]hunter2 size=2',
-            'password=[redacted] size=2',
-        ];
-        yield 'a list with a bracket' => [
-            '{"password":["a]hunter2","hunter3"]}',
-            '{"password":[redacted]',
-        ];
-        yield 'a list of lists' => [
-            '{"token":[["a"],["hunter2"]]}',
-            '{"token":[redacted]',
-        ];
+        foreach ([
+            'password=' => '[abc]hunter2 size=2',
+            'Invalid tokens: ' => '[abc, hunter2].',
+            'No "password=' => '[my hunter2]" here',
+            '[password] => ' => "Array\n(\n [0] => hunter2\n)",
+            "'password' => " => "array (\n 0 => 'hunter2',\n)",
+            '{"token":' => '[["a"], ["hunter2"]]}',
+            '{"password":' => '["a]b hunter2","ab[c", "hunter2"]}',
+            '{"secret":' => '{"a": "b hunter2"}, "size": 2}',
+        ] as $before => $value) {
+            yield [$before . $value, $before . '[redacted]'];
+        }
     }
 
     /**
