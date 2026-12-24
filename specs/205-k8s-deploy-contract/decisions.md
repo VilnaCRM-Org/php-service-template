@@ -29,13 +29,14 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 
 ## Upgrades
 
-Each step is there because the one before it needs it:
+The first four rows and Infection close known vulnerabilities. Infection 0.31 needs PHP-Parser 5, and that needs Psalm 6:
 
 | Package | From | To | Why |
 | --- | --- | --- | --- |
 | `symfony/*` | 7.2 and 7.3 | 7.4 | Fixes for the known vulnerabilities exist only in 7.4 |
 | `phpmailer/phpmailer` | 6.10 | 7.5 | The same. `src/` does not use it |
 | `api-platform/core` | 4.1 | `~4.3.23` | The same. 4.4 writes OpenAPI 3.2, which Spectral 6.15 and openapi-diff 2.1 cannot read |
+| `twig/twig` and `webonyx/graphql-php` | 3.21 and 15.21 | 3.32 and 15.54 or newer | `make scan-image` refuses a critical vulnerability; the old GraphQL library has two high ones that a request can use |
 | `infection/infection` | 0.27 | 0.31 | The old one needs a version of `colinodell/json5` with a known vulnerability. It needs PHP-Parser 5. It makes two mutants less of the untested fixture of the bats tests (one instead of three for `instanceof`), and it covers untested code only with `--with-uncovered`, which `make infection` sets |
 | `vimeo/psalm` | 5.26 | 6.5 | The old one does not work with PHP-Parser 5. The new one also reports unused code: what only a service or a framework calls is marked `@psalm-api` |
 

@@ -19,10 +19,7 @@ spec:
   # The old pod ends first: with one more, a rollout does not fit into the quota next to the canary. Events wait in the
   # outbox and in Kafka meanwhile.
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 1
+    type: Recreate
   revisionHistoryLimit: 3
   selector:
     matchLabels:

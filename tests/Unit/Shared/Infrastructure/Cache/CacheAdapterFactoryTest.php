@@ -86,9 +86,10 @@ final class CacheAdapterFactoryTest extends UnitTestCase
         );
 
         $this->assertTrue($wrapper->isInitialized($pool));
-        $this->assertStringNotContainsString(
+        $function = new \ReflectionFunction($wrapper->getValue($pool));
+        $this->assertNotSame(
             LockRegistry::class,
-            (string) new \ReflectionFunction($wrapper->getValue($pool))
+            $function->getClosureScopeClass()?->getName()
         );
     }
 }

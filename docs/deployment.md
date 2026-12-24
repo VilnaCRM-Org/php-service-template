@@ -66,7 +66,7 @@ What the chart expects in its namespace. It holds no value of any of them:
 | Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
 | Secret `pg-role-template` | `username`, `password` | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, docs/databases.md there) |
 | Secret `kafka-user-php-service-template` | `password` | A maintainer, as a SealedSecret like the first one |
-| ConfigMap `kafka-ca` | `ca.crt` | The platform, through its replicator |
+| ConfigMap `kafka-ca` | `ca.crt` | The platform, for each service with the egress class `kafka` (`authorities.kafka` in `platform/tenancy/values.yaml`) |
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
@@ -117,16 +117,17 @@ A promotion to prod reads `/version.json` until every pod answers with the relea
 
 The service cannot run on the platform yet. bootstrap-infrastructure prepares the backends in
 [910](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/910) (`docs/backend-launch.md` there,
-with the order of the steps). Nothing here overrides that file.
+with the order of the steps). Nothing here overrides that file. The pull requests 902, 904, 905, 906 and
+910 there are drafts: what a row below takes from them holds when they are merged.
 
 ### Settled
 
 | Question | Answer | Where |
 | --- | --- | --- |
-| Which kinds may the project render? | A service with `ingress.from: api-gateway` may render all kinds of this chart. The project of a service behind the edge keeps its short list | `scripts/platform_tenancy.py` |
-| May a service with Secrets have a route at the edge? | No. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute` | ADR-52 |
+| Which kinds may the project render? | A service with `ingress.from: api-gateway` may render the kinds of this chart; the project of a service behind the edge keeps its short list. One object is still refused, the CronJob: see question 2 | `scripts/platform_tenancy.py`, on `main` |
+| May a service with Secrets have a route at the edge? | No. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute` | ADR-52, accepted |
 | Who runs its Rollout? | A controller of its own, `argo-rollouts-<service>` | Merged for the CRM in [911](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/911), prepared for four backends in 910 |
-| How do Secrets arrive? | As SealedSecrets: those of the service in its chart, the password of the database through `databases.<login>.copy` | 910, [905](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/905), [902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) |
+| How do Secrets arrive? | As SealedSecrets: those of the service in its chart, the password of the database through `databases.<login>.copy` | Proposed in 910, [905](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/905), [902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) |
 | Is the quota `small` enough? | Yes, behind the gateway: see [Quota](#quota) | |
 
 ### Open for the owner
@@ -138,7 +139,17 @@ with the order of the steps). Nothing here overrides that file.
    no namespace admits it. *Recommended:* the library chart learns to judge the pods of the new revision by
    their own metrics (errors, latency, restarts), as notification-service and user-service each build it for
    themselves now. This chart then drops the route and keeps a measured canary.
-2. **Does the template itself run on the platform?** It is not among the services of 910. *Recommended:* no.
+2. **How does the purge run?** The admission policy `vilna-tenancy-load-cronjobs` refuses every CronJob of a
+   service except the synthetic load in test, so the platform refuses `purge.yaml`. The offline checker
+   behind `make test-chart` does not know this policy. *Recommended:* the relay purges once a day by itself,
+   and the CronJob goes away. That needs no new right on the platform and no extra pod.
+3. **Where do the certificates of Kafka come from?** The owner decides it in 902, "Turn it on", step 1.
+   Without it there is no `kafka-ca` and no worker starts. *Recommended,* as in 902: a private authority of
+   cert-manager.
+4. **Where does the API gateway keep its Secrets?** No request reaches a service behind the gateway before
+   the gateway runs, and it waits for this decision in 910. *Recommended,* as there: a namespace only for
+   the Secrets.
+5. **Does the template itself run on the platform?** It is not among the services of 910. *Recommended:* no.
    core-service is the first to use the chart, and `SERVICE_PUBLISH_ENABLED` stays off here. CI builds and
    checks the image for both architectures without it.
 
@@ -163,16 +174,21 @@ with the order of the steps). Nothing here overrides that file.
        prod: false
    ```
 
-2. **Controller and Sealed Secrets.** The namespaces of the service in both, as 910 does for its four.
+2. **Controller and Sealed Secrets.** The namespaces of the service in both, as 910 does. The add-on for
+   Sealed Secrets is still off.
 3. **Database.** The database and login that `database.name` names in the add-on `databases` (905), with the
-   sealed copy of the password for the namespace of the service. That namespace must have no route.
-4. **Kafka.** 902 reads topics, users and ACLs from the key `kafka` of the library chart 0.9.0. The service
-   then moves `deploy/kafka/topics.yaml` there. The replicator has to copy `kafka-ca` to the namespace.
+   sealed copy of the password for the namespace of the service. The namespace must have no route, and it
+   has to be in the project of the add-on and in `ADDON_FOREIGN_OBJECTS` (PT015).
+4. **Kafka and the library chart.** This chart uses the library 0.8.0. 905 makes 0.8.1, 902 makes 0.9.0 with
+   topics, users and ACLs under the key `kafka`, and 910 makes 0.10.0. The service then moves
+   `deploy/kafka/topics.yaml` there. For `kafka-ca` follow 902; `docs/backend-launch.md` in 910 still names
+   the replicator. With `cache.secret` the pods also need the ConfigMap `valkey-ca`, which the chart does not mount yet.
 5. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
-   `BASELINES`. It knows the version lines of `package.json`, `Cargo.toml` and `Cargo.lock`, but
-   `autorelease.yml` writes the version into `composer.json`. That line must be accepted too, else each
-   release after the first changelog is refused.
-6. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
+   `BASELINES` and its mergers in `MERGERS`. It knows the version line of `package.json`, and with 910
+   those of `Cargo.toml` and `Cargo.lock`, but `autorelease.yml` writes the version into `composer.json`.
+   That line must be accepted too, else each release after the first changelog is refused.
+6. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`, `workloads`,
+   `metrics.clients` (which replaces the list of the base values, so keep `argo-rollouts` in it),
    `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml` (docs/backend-launch.md
    there, "Switch on the metrics"). Without them no metric is read and no alert fires.
 7. **Promotion.** The release App has to be installed on the repository, with its rulesets
@@ -182,8 +198,8 @@ with the order of the steps). Nothing here overrides that file.
 ### Quota
 
 `small` has in test 512 Mi of requested memory, a limit of 1024 Mi and 2 Gi of ephemeral storage. A service
-behind the gateway needs no synthetic load, and the workers replace their pods one by one without an extra
-one. So the largest sum, during a canary, just fits:
+behind the gateway needs no synthetic load, and a new worker pod starts only after the old one ended. So
+the largest sum, during a canary, just fits:
 
 | Test | Request | Limit | Containers of 256 Mi ephemeral storage |
 | --- | --- | --- | --- |
@@ -192,8 +208,8 @@ one. So the largest sum, during a canary, just fits:
 | The canary | 128 Mi | 256 Mi | 1 |
 | **Sum** | **512 Mi** | **1024 Mi** | **6 of 8** |
 
-The migration (96 Mi and 192 Mi) runs before the canary starts. When the daily purge meets a canary, its pod
-waits until there is room. A service that needs more memory needs a larger size first.
+The migration (96 Mi and 192 Mi) runs before the canary starts. While a worker pod
+is replaced its old pod counts until it ended. A service that needs more memory needs a larger size first.
 
 ## Verification
 

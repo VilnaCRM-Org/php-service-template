@@ -19,8 +19,7 @@ tests:
   - it: starts the new pod of a worker only after the old one ended, or a rollout does not fit into the quota
     template: templates/workers.yaml
     asserts:
-      - equal: { path: spec.strategy.rollingUpdate.maxSurge, value: 0 }
-      - equal: { path: spec.strategy.rollingUpdate.maxUnavailable, value: 1 }
+      - equal: { path: spec.strategy.type, value: Recreate }
 
   - it: prints no plain text into the log of a worker
     template: templates/workers.yaml

@@ -1,5 +1,5 @@
-# The ignore file of infrastructure/docker/Dockerfile, the only image that copies files of the
-# repository. It starts from nothing, so a new file never reaches an image by accident.
+# The ignore file of infrastructure/docker/Dockerfile, the only image that is built from the files of
+# the repository. It starts from nothing, so a new file never reaches an image by accident.
 *
 !bin/
 !composer.json
@@ -23,4 +23,9 @@ packages/*/vendor/
 packages/*/composer.lock
 public/bundles/
 config/secrets/
+config/jwt/
+**/*.key
+**/*.p12
+**/*.pem
+**/auth.json
 config/reference.php

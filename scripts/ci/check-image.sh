@@ -39,8 +39,11 @@ docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc '
   done
   found="$(find /srv/app \( -name ".env*" -o -name ".git" -o -name "composer.json" \
     -path "/srv/app/composer.json" -o -path "/srv/app/tests" -o -path "/srv/app/packages" \
-    -o -path "/srv/app/config/secrets" \) -print)"
+    -o -path "/srv/app/config/secrets" -o -path "/srv/app/config/jwt" \) -print)"
   [ -z "$found" ] || { echo "not for an image: $found" >&2; exit 1; }
+  found="$(find /srv/app -path /srv/app/vendor -prune -o \( -name "*.pem" -o -name "*.key" -o -name "*.p12" \
+    -o -name "auth.json" \) -print)"
+  [ -z "$found" ] || { echo "a key is in the image: $found" >&2; exit 1; }
   modules="$(php -m)"
   for module in apcu intl pcntl pdo_pgsql rdkafka redis "Zend OPcache"; do
     echo "$modules" | grep -qxF "$module" || { echo "PHP lacks $module" >&2; exit 1; }
@@ -92,6 +95,9 @@ grep -qi 'cache-control: no-store' <<< "$headers" || fail "a cache may store /ve
 docker exec "$container" wget -q -O /dev/null --header 'Referer: https://a.example/?token=referer-check&mail=jane@example.com' \
   http://127.0.0.1:8080/api/missing > /dev/null 2>&1 || true
 grep -q '"title"' <<< "$(request 8080/api/docs)" || fail "/api/docs does not answer"
+# A browser gets a page that needs the bundles of config/bundles.php.
+page="$(docker exec "$container" wget -q -O - --header 'Accept: text/html' http://127.0.0.1:8080/api/docs 2>&1 || true)"
+grep -qi '<!doctype html' <<< "$page" || fail "/api/docs does not answer a browser"
 echo "ok  the server"
 
 # Each line is JSON, and none tells that a path of the image is not writable.
