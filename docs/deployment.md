@@ -64,9 +64,9 @@ What the chart expects in its namespace. It holds no value of any of them:
 | Name | Keys | Made by |
 | --- | --- | --- |
 | Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
-| Secret `php-service-template-db` | `username`, `password` | The platform, from the namespace `databases`. Nothing does it yet, see 5 below |
-| Secret `kafka-user-php-service-template` | `password` | The Kafka add-on |
-| ConfigMap `kafka-ca` | `ca.crt` | The platform. Nothing does it yet, see 5 below |
+| Secret `pg-role-template` | `username`, `password` | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, docs/databases.md there) |
+| Secret `kafka-user-php-service-template` | `password` | A maintainer, as a SealedSecret like the first one |
+| ConfigMap `kafka-ca` | `ca.crt` | The platform, through its replicator |
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
@@ -76,8 +76,9 @@ The database password must have only letters and digits, because Kubernetes puts
 
 A maintainer seals `app-secret` with `kubeseal` and the certificate of the cluster and commits the result
 as `deploy/chart/sealed/<env>/<name>.yaml`, one SealedSecret in a file. The chart renders the files of its
-own environment and refuses any other kind there. The admission rules of the platform do not list the kind
-SealedSecret yet, so `make test-chart` fails with the first file until they do.
+own environment and refuses any other kind there. The admission rules of the platform list the kind
+SealedSecret with [its pull request 910](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/910);
+until that is merged `make test-chart` fails with the first file.
 
 ### Cache
 
@@ -114,80 +115,85 @@ A promotion to prod reads `/version.json` until every pod answers with the relea
 
 ## Before the first deploy
 
-The service cannot run on the platform yet. The platform is built for one service, the website, so
-bootstrap-infrastructure has to decide (D) and change first:
+The service cannot run on the platform yet. bootstrap-infrastructure prepares the backends in
+[910](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/910) (`docs/backend-launch.md` there,
+with the order of the steps). Nothing here overrides that file.
 
-1. **Kinds (D).** The project of a service with `ingress.from: edge` admits no Deployment, Job, CronJob,
-   ServiceMonitor or PrometheusRule, and this chart renders all of them. `make test-chart` prints the
-   list. A service with `ingress.from: api-gateway` may render them, but then the synthetic load does not
-   reach it. The owner decides which of the two changes.
-2. **Secrets behind the edge (D).** Traefik can read every Secret of a namespace that it routes to, and the
-   owner accepted that only for services without Secrets (ADR-52). This service has some. The admission policy
-   `vilna-route-secrets` refuses each Secret there that has no entry in `routeSecrets.exemptions` of
-   `platform/addons/admission-policies`, and `routeSecrets.namespaces` must name the namespace.
-3. **Argo Rollouts (D).** The controller watches the namespace of the website alone, and this version watches
-   one namespace or all. Until there is a second controller, or one that may read the whole cluster, no web
-   pod starts. Its RBAC, its project and `ADDON_EXTRA_NAMESPACES` name the namespace too.
-4. **Edge.** The Gateway needs a listener for the hosts of the service, and `gateway.listeners`,
-   `loadNamespaces` and the namespaces of the Traefik provider must name its namespace. A public host also
-   needs an entry in `PUBLIC_LABELS` of `pulumi/clusters/_zero_trust.py`.
-5. **Delivery of Secrets (D).** This depends on 2. SealedSecret has to be an allowed kind of the admission
-   rules and of the project, and the namespace has to be in `additionalNamespaces` of the Sealed Secrets
-   controller, where ADR-52 allows no namespace with routes today. The replicator copies only to `edge` and
-   no Secret, so the login of the database and `kafka-ca` do not arrive; without the first the migration
-   waits and the sync stops. To let it copy Secrets is a decision of its own, as it could then read all of
-   them.
-6. **Catalog.** The entry `platform/tenancy/tenants/<service>.yaml` needs:
+### Settled
+
+| Question | Answer | Where |
+| --- | --- | --- |
+| Which kinds may the project render? | A service with `ingress.from: api-gateway` may render all kinds of this chart. The project of a service behind the edge keeps its short list | `scripts/platform_tenancy.py` |
+| May a service with Secrets have a route at the edge? | No. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute` | ADR-52 |
+| Who runs its Rollout? | A controller of its own, `argo-rollouts-<service>` | Merged for the CRM in [911](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/911), prepared for four backends in 910 |
+| How do Secrets arrive? | As SealedSecrets: those of the service in its chart, the password of the database through `databases.<login>.copy` | 910, [905](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/905), [902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) |
+| Is the quota `small` enough? | Yes, behind the gateway: see [Quota](#quota) | |
+
+### Open for the owner
+
+1. **What judges a release behind the gateway?** The library chart measures a canary only through a route at
+   the edge: `analysis` needs `canary.trafficRouting`, and that needs `httpRoute`. Behind the gateway a
+   canary gets its share of the pods, and nobody measures it. This chart still has the route and the
+   measured canary, because a test of it refuses a canary that nobody measures. So it passes its checks, but
+   no namespace admits it. *Recommended:* the library chart learns to judge the pods of the new revision by
+   their own metrics (errors, latency, restarts), as notification-service and user-service each build it for
+   themselves now. This chart then drops the route and keeps a measured canary.
+2. **Does the template itself run on the platform?** It is not among the services of 910. *Recommended:* no.
+   core-service is the first to use the chart, and `SERVICE_PUBLISH_ENABLED` stays off here. CI builds and
+   checks the image for both architectures without it.
+
+### To do in bootstrap-infrastructure
+
+1. **Catalog.** The entry `platform/tenancy/tenants/<service>.yaml`:
 
    ```yaml
    tenant:
-     name: php-service-template
-     team: core
+     name: <service>
+     team: platform
      gateway: false
      ingress:
-       from: edge
+       from: api-gateway
        ports: [8080]
      scrapePorts: [9090]
      egress: [databases, kafka] # and valkey, when cache.secret is set
-     kafka: true # refused until S5.3 and S6.5 are done
-     size: small # too small for a canary, see 7
+     kafka: true # refused (TN001) until 902 is switched on
+     size: small
      deploy:
-       test: true
+       test: false
        prod: false
-     syntheticLoad:
-       test: true
-       prod: true
    ```
 
-7. **Quota.** `small` is the only size, and in test it is too small for a canary: the chart needs 576 Mi of
-   requested memory and a limit of 1152 Mi, and the quota has 512 Mi and 1024 Mi. Without room for the canary
-   and the load the analysis has no data, and no release gets to prod. A rollout of both workers
-   adds 256 Mi and 512 Mi for a moment, and the migration or the purge 96 Mi and 192 Mi. 1 Gi and 2 Gi are
-   enough. Each container also counts 256 Mi of ephemeral storage, and the 2 Gi in test admit 8: a canary
-   with its load has 7, a rollout of both workers 4 more, a Job 1. So this limit must be 3 Gi.
-
-   | Memory in test | Request | Limit |
-   | --- | --- | --- |
-   | The stable web pod | 128 Mi | 256 Mi |
-   | Two workers, each with its sidecar | 256 Mi | 512 Mi |
-   | The canary | 128 Mi | 256 Mi |
-   | The synthetic load | 64 Mi | 128 Mi |
-
-8. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
-   `BASELINES`. It also lets `vilnacrm-app` change only `CHANGELOG.md` and `package.json`, but
+2. **Controller and Sealed Secrets.** The namespaces of the service in both, as 910 does for its four.
+3. **Database.** The database and login that `database.name` names in the add-on `databases` (905), with the
+   sealed copy of the password for the namespace of the service. That namespace must have no route.
+4. **Kafka.** 902 reads topics, users and ACLs from the key `kafka` of the library chart 0.9.0. The service
+   then moves `deploy/kafka/topics.yaml` there. The replicator has to copy `kafka-ca` to the namespace.
+5. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
+   `BASELINES`. It knows the version lines of `package.json`, `Cargo.toml` and `Cargo.lock`, but
    `autorelease.yml` writes the version into `composer.json`. That line must be accepted too, else each
    release after the first changelog is refused.
-9. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
-   `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml`, and the service in `services`
-   (docs/observability.md there, "Enable"). Without them no metric is read and no alert fires.
-10. **Database and Kafka.** Neither add-on exists yet. The service needs the PostgreSQL cluster with its
-    pooler (S25.1, S25.3), the database that `database.name` names and a login role for it (S25.2), and Kafka
-    with the user of the service and the topics of `deploy/kafka/topics.yaml` (S5.3). Without the database
-    the migration fails and the sync stops.
-11. **Promotion.** The release App has to be installed on this repository, with its rulesets
-    (docs/service-release.md there). `promote.yml` has the name of the website in it.
-    `scripts/_site_probe.py` needs the public hosts of the service in `SITES`, its image and
-    chart packages must be public, and prod needs the branch `deploy/prod`.
+6. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`,
+   `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml` (docs/backend-launch.md
+   there, "Switch on the metrics"). Without them no metric is read and no alert fires.
+7. **Promotion.** The release App has to be installed on the repository, with its rulesets
+   (docs/service-release.md there), its image and chart packages must be public, and prod needs the branch
+   `deploy/prod`.
+
+### Quota
+
+`small` has in test 512 Mi of requested memory, a limit of 1024 Mi and 2 Gi of ephemeral storage. A service
+behind the gateway needs no synthetic load, and the workers replace their pods one by one without an extra
+one. So the largest sum, during a canary, just fits:
+
+| Test | Request | Limit | Containers of 256 Mi ephemeral storage |
+| --- | --- | --- | --- |
+| The stable web pod | 128 Mi | 256 Mi | 1 |
+| Two workers, each with its sidecar | 256 Mi | 512 Mi | 4 |
+| The canary | 128 Mi | 256 Mi | 1 |
+| **Sum** | **512 Mi** | **1024 Mi** | **6 of 8** |
+
+The migration (96 Mi and 192 Mi) runs before the canary starts. When the daily purge meets a canary, its pod
+waits until there is room. A service that needs more memory needs a larger size first.
 
 ## Verification
 

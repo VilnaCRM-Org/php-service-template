@@ -1,6 +1,6 @@
 database:
-  host: pg-pooler.databases-test.svc.cluster.local
-  migrationHost: pg-rw.databases-test.svc.cluster.local
+  host: pg-pooler.databases.svc.cluster.local
+  migrationHost: pg-rw.databases.svc.cluster.local
 
 vilna-service:
   replicas: 1

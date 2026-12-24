@@ -9,13 +9,14 @@ appSecret:
   secret: php-service-template-app
   key: app-secret
 
-# `host` is the pooler, `migrationHost` the primary itself. The Secret has `username` and `password`.
+# `host` is the pooler, `migrationHost` the primary itself. The add-on `databases` of the platform makes the Secret
+# `pg-role-<database>` with `username` and `password`.
 database:
   host: ''
   migrationHost: ''
   port: 5432
   name: template
-  credentialsSecret: php-service-template-db
+  credentialsSecret: pg-role-template
 
 # The Secret has `password`; the user is KAFKA_SASL_USERNAME below. The ConfigMap has `ca.crt`.
 kafka:

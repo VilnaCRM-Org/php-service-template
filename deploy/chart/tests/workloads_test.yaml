@@ -16,6 +16,12 @@ tests:
           value: ghcr.io/vilnacrm-org/php-service-template@sha256:abababababababababababababababababababababababababababababababab
       - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
 
+  - it: starts the new pod of a worker only after the old one ended, or a rollout does not fit into the quota
+    template: templates/workers.yaml
+    asserts:
+      - equal: { path: spec.strategy.rollingUpdate.maxSurge, value: 0 }
+      - equal: { path: spec.strategy.rollingUpdate.maxUnavailable, value: 1 }
+
   - it: prints no plain text into the log of a worker
     template: templates/workers.yaml
     asserts:

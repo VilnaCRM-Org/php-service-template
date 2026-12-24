@@ -60,8 +60,8 @@ image=(--set "vilna-service.image.digest=sha256:$(printf 'ab%.0s' $(seq 32))")
 "$helm" unittest "$chart"
 
 # What the AppProject of a service behind the edge admits (EDGE_WHITELIST in
-# scripts/platform_tenancy.py of bootstrap-infrastructure). Anything else needs a decision of the owner
-# before the first deploy (docs/deployment.md, "Before the first deploy").
+# scripts/platform_tenancy.py of bootstrap-infrastructure). A chart that renders anything else can only
+# stand behind the API gateway (docs/deployment.md, "Before the first deploy").
 edge_kinds=' AnalysisTemplate ConfigMap HTTPRoute HorizontalPodAutoscaler PodDisruptionBudget Rollout Service ServiceAccount '
 
 for environment in local test prod; do
