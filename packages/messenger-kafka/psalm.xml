@@ -12,4 +12,7 @@
         <directory name="src"/>
         <directory name="tests"/>
     </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\PhpUnitPlugin\Plugin"/>
+    </plugins>
 </psalm>

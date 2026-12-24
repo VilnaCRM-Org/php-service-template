@@ -23,9 +23,24 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |
 | The root `Dockerfile` becomes the production image | `infrastructure/docker/Dockerfile` | Pull request 163 edits the root file, which nothing builds any more. The owner closes 163 and deletes the file |
 | PostgreSQL 19 | 19 in the chart, 16 in Compose and CI | Assumption A9; E25 moves both. The migration ran on 19 once, by hand |
-| Upgrades of libraries belong to Dependabot | `twig/twig` 3.32.1 and `webonyx/graphql-php` 15.54.6 come with this change | `make scan-image` refuses a critical vulnerability, and the old Twig has six. The old GraphQL library has two high ones that a request can use |
+| Upgrades of libraries belong to Dependabot | Symfony 7.4, API Platform 4.3 and new development tools come with this change ([Upgrades](#upgrades)) | `make check-security` and `composer update` refuse the old versions, and Symfony 7.3 gets no fixes any more |
 | user-service is the first consumer of the package | core-service | user-service is written in Rust |
 | Budget of 5 % for `/api/health` against `main` | A new [baseline](#baseline-of-apihealth) | The check asks Kafka now; on `main` it asked SQS. What the budget is for, metrics and logs, costs nothing measurable |
+
+## Upgrades
+
+Each step is there because the one before it needs it:
+
+| Package | From | To | Why |
+| --- | --- | --- | --- |
+| `symfony/*` | 7.2 and 7.3 | 7.4 | Fixes for the known vulnerabilities exist only in 7.4 |
+| `phpmailer/phpmailer` | 6.10 | 7.5 | The same. `src/` does not use it |
+| `api-platform/core` | 4.1 | `~4.3.23` | The same. 4.4 writes OpenAPI 3.2, which Spectral 6.15 and openapi-diff 2.1 cannot read |
+| `infection/infection` | 0.27 | 0.31 | The old one needs a version of `colinodell/json5` with a known vulnerability. It needs PHP-Parser 5. It makes two mutants less of the untested fixture of the bats tests (one instead of three for `instanceof`), and it covers untested code only with `--with-uncovered`, which `make infection` sets |
+| `vimeo/psalm` | 5.26 | 6.5 | The old one does not work with PHP-Parser 5. The new one also reports unused code: what only a service or a framework calls is marked `@psalm-api` |
+
+The worker of Messenger 7.4 acknowledges a message that failed with a recoverable exception, where 7.3.1 rejected
+it. The Kafka transport would have lost such an event, so `KafkaReceiver::ack()` now sends it to the retry topic.
 
 ## Baseline of `/api/health`
 

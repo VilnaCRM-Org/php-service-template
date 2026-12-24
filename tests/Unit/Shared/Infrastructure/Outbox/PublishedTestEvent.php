@@ -7,6 +7,9 @@ namespace App\Tests\Unit\Shared\Infrastructure\Outbox;
 use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Domain\Bus\Event\PublishedEventInterface;
 
+/**
+ * @psalm-api
+ */
 final class PublishedTestEvent extends DomainEvent implements
     PublishedEventInterface
 {

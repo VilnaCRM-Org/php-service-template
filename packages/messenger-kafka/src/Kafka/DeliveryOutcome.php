@@ -18,7 +18,7 @@ final class DeliveryOutcome
 
     private int $code = self::PENDING;
 
-    public function __invoke(Producer $producer, Message $message): void
+    public function __invoke(Producer $_producer, Message $message): void
     {
         $this->code = $message->err;
     }

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
+use Symfony\Component\Messenger\Stamp\SentForRetryStamp;
 use VilnaCRM\MessengerKafka\DeadLetter\TopicDeadLetterStore;
 use VilnaCRM\MessengerKafka\Envelope\EnvelopeCodec;
 use VilnaCRM\MessengerKafka\Event\InboundEvent;
@@ -88,6 +89,26 @@ final class KafkaReceiverTest extends TestCase
             $retry->headers
         );
         self::assertSame(['publish', 'commit'], $this->broker->log);
+    }
+
+    /** Symfony 7.4 acknowledges a message that failed with a recoverable exception. */
+    public function testAnAcknowledgedMessageThatWasSentAgainTakesTheRetryTopic(): void
+    {
+        $failed = $this->failed($this->receive($this->record()), new \RuntimeException('x'));
+        $this->receiver->ack($failed->with(new SentForRetryStamp(true)));
+
+        self::assertCount(1, $this->broker->published);
+        self::assertSame(self::TOPIC . '.retry', $this->broker->published[0]->topic);
+        self::assertSame(['publish', 'commit'], $this->broker->log);
+        self::assertStringNotContainsString('svc_consumer_messages_consumed_total{', $this->metrics->render());
+    }
+
+    public function testAMessageThatWasNotSentAgainIsDone(): void
+    {
+        $this->receiver->ack($this->receive($this->record())->with(new SentForRetryStamp(false)));
+
+        self::assertSame([], $this->broker->published);
+        self::assertSame(['commit'], $this->broker->log);
     }
 
     public function testStoresTheLastFailedAttemptAsADeadLetter(): void

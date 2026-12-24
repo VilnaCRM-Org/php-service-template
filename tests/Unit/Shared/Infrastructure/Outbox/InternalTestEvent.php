@@ -6,6 +6,9 @@ namespace App\Tests\Unit\Shared\Infrastructure\Outbox;
 
 use App\Shared\Domain\Bus\Event\DomainEvent;
 
+/**
+ * @psalm-api
+ */
 final class InternalTestEvent extends DomainEvent
 {
     /**

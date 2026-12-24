@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace VilnaCRM\MessengerKafka\Event;
 
-/** The one Messenger handler of the package. A type that nobody handles is skipped. */
+/**
+ * The one Messenger handler of the package. A type that nobody handles is skipped.
+ *
+ * @psalm-api Messenger calls it
+ */
 final readonly class InboundEventDispatcher
 {
     /**

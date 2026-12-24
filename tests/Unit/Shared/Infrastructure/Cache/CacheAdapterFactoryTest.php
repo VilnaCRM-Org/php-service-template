@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Cache;
 
 use App\Shared\Infrastructure\Cache\CacheAdapterFactory;
 use App\Tests\Unit\UnitTestCase;
+use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Adapter\ProxyAdapter;
 use Symfony\Component\Cache\LockRegistry;
 use Symfony\Component\Filesystem\Filesystem;
@@ -70,5 +71,24 @@ final class CacheAdapterFactoryTest extends UnitTestCase
 
         $this->assertContains(ProxyAdapter::class, $callers);
         $this->assertNotContains(LockRegistry::class, $callers);
+    }
+
+    /** On the command line, where the tests run, Symfony 7.4 has no lock anyway. */
+    public function testTheLockIsOffInTheServerToo(): void
+    {
+        $adapter = (new CacheAdapterFactory('', '/', 'core'))
+            ->shared($this->createMock(\Redis::class), 'space', 60);
+        $pool = (new \ReflectionProperty(ProxyAdapter::class, 'pool'))
+            ->getValue($adapter);
+        $wrapper = new \ReflectionProperty(
+            AbstractAdapter::class,
+            'callbackWrapper'
+        );
+
+        $this->assertTrue($wrapper->isInitialized($pool));
+        $this->assertStringNotContainsString(
+            LockRegistry::class,
+            (string) new \ReflectionFunction($wrapper->getValue($pool))
+        );
     }
 }

@@ -6,6 +6,7 @@ namespace VilnaCRM\MessengerKafka\Transport;
 
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
+use Symfony\Component\Messenger\Stamp\SentForRetryStamp;
 use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
 use VilnaCRM\MessengerKafka\DeadLetter\DeadLetterStoreInterface;
 use VilnaCRM\MessengerKafka\DeadLetter\Failure;
@@ -61,8 +62,18 @@ final readonly class KafkaReceiver implements ReceiverInterface
         return $envelopes;
     }
 
+    /**
+     * The worker of Symfony 7.4 also acknowledges a failed message that Messenger sent again, where
+     * older ones reject it. KafkaSender publishes nothing for it, so it has to take the retry topic.
+     */
     public function ack(Envelope $envelope): void
     {
+        if ($envelope->last(SentForRetryStamp::class)?->isSent === true) {
+            $this->reject($envelope);
+
+            return;
+        }
+
         $this->reader->commit(KafkaRecordStamp::of($envelope)->record);
         $this->services->metrics->consumed($this->options->topic);
     }

@@ -19,6 +19,11 @@ use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface;
 
+/**
+ * Behat creates it and calls its steps.
+ *
+ * @psalm-api
+ */
 final class HealthCheckContext extends KernelTestCase implements Context
 {
     private KernelInterface $kernelInterface;

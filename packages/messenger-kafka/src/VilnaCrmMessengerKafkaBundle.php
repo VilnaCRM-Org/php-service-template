@@ -10,6 +10,9 @@ use Symfony\Component\DependencyInjection\Loader\Configurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface;
 
+/**
+ * @psalm-api an application registers it in config/bundles.php
+ */
 final class VilnaCrmMessengerKafkaBundle extends AbstractBundle
 {
     protected string $extensionAlias = 'vilnacrm_messenger_kafka';

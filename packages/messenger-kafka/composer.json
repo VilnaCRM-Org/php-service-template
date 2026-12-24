@@ -19,11 +19,12 @@
     "symfony/uid": "^7.2"
   },
   "require-dev": {
-    "infection/infection": "^0.27",
+    "infection/infection": "^0.31",
     "opis/json-schema": "^2.3",
     "phpunit/phpunit": "^9.6",
+    "psalm/plugin-phpunit": "^0.19",
     "symfony/event-dispatcher": "^7.2",
-    "vimeo/psalm": "^5.26"
+    "vimeo/psalm": "^6.5"
   },
   "autoload": {
     "psr-4": {

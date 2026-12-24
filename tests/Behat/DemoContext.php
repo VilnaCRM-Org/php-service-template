@@ -9,6 +9,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\KernelInterface;
 
+/**
+ * Behat creates it and calls its steps.
+ *
+ * @psalm-api
+ */
 final class DemoContext implements Context
 {
     public function __construct(
