@@ -26,10 +26,11 @@ final readonly class OutboxRelay
         int $deliveryTimeoutMs = 5000
     ) {
         // The last publish must end inside the lease, and it may take the timeout and a second.
-        $this->publishForMs = $leaseMs - $deliveryTimeoutMs * 2;
+        $this->publishForMs = $leaseMs - $deliveryTimeoutMs
+            - max($deliveryTimeoutMs, 1000);
         InvalidConfiguration::unless(
             $this->publishForMs > 0,
-            'OUTBOX_LEASE_MS must be over twice KAFKA_DELIVERY_TIMEOUT_MS.'
+            'OUTBOX_LEASE_MS is too short for KAFKA_DELIVERY_TIMEOUT_MS.'
         );
     }
 

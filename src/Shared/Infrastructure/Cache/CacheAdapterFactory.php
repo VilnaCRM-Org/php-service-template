@@ -55,10 +55,15 @@ final readonly class CacheAdapterFactory
         string $namespace,
         int $defaultLifetime
     ): AdapterInterface {
-        return new ProxyAdapter(
-            new RedisAdapter($connection, $this->prefix, $defaultLifetime),
-            $namespace,
+        $adapter = new RedisAdapter(
+            $connection,
+            $this->prefix,
             $defaultLifetime
         );
+        // Symfony lets one process of a pod compute a value while the others wait. When Valkey
+        // hangs, each would wait for all before it, and the health check would miss its time.
+        $adapter->setCallbackWrapper(null);
+
+        return new ProxyAdapter($adapter, $namespace, $defaultLifetime);
     }
 }

@@ -42,7 +42,9 @@ final class LogScrubber
         ~((?:pass(?:word|wd)|secret|token|authorization|cookie|api[-_]?key)
         [\w-]*\\*["']?\]?\s*(?>=>|[=:](?!:))\s*\\*)
         (?!["']?(?:\[redacted\]|(?:Bearer|Basic)\b))
-        (?:(["'])(?:\\.|(?!\2)[^\\])*+|\[[^\]]*+\]?|[^\s"'&][^\s&]*)~isx
+        (?:(["'])(?:\\.|(?!\2)[^\\])*+
+        |\[[^][]*+(?:\](?=[\s,;})&]|\z)|\z)
+        |[^\s"'&][^\s&]*)~isx
         REGEX => '$1$2[redacted]',
     ];
 

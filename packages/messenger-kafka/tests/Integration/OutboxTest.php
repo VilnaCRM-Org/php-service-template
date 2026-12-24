@@ -211,11 +211,16 @@ final class OutboxTest extends IntegrationTestCase
         self::assertSame(1, $this->store->settle($current, $result));
     }
 
-    public function testTheLeaseMustCoverAPublish(): void
+    /**
+     * @testWith [10000, 5000]
+     *           [1500, 500]
+     */
+    public function testTheLeaseMustCoverAPublish(int $leaseMs, int $deliveryTimeoutMs): void
     {
+        $this->relay($leaseMs + 1, $deliveryTimeoutMs);
         $this->expectException(InvalidConfiguration::class);
 
-        $this->relay(10000);
+        $this->relay($leaseMs, $deliveryTimeoutMs);
     }
 
     public function testARoundReportsTheBacklogAndSurvivesALostDatabase(): void
@@ -254,14 +259,15 @@ final class OutboxTest extends IntegrationTestCase
         );
     }
 
-    private function relay(int $leaseMs = 30000): OutboxRelay
+    private function relay(int $leaseMs = 30000, int $deliveryTimeoutMs = 5000): OutboxRelay
     {
         return new OutboxRelay(
             $this->store,
             new BatchPublisher($this->broker, $this->metrics, new NullLogger(), new PausedTopics($this->clock)),
             $this->metrics,
             new NullLogger(),
-            $leaseMs
+            $leaseMs,
+            $deliveryTimeoutMs
         );
     }
 

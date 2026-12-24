@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Shared\Infrastructure\Cache;
 use App\Shared\Infrastructure\Cache\CacheAdapterFactory;
 use App\Tests\Unit\UnitTestCase;
 use Symfony\Component\Cache\Adapter\ProxyAdapter;
+use Symfony\Component\Cache\LockRegistry;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Contracts\Cache\ItemInterface;
 
 final class CacheAdapterFactoryTest extends UnitTestCase
 {
@@ -48,5 +50,25 @@ final class CacheAdapterFactoryTest extends UnitTestCase
         $adapter = $factory->shared($redis, 'space', 60);
 
         $this->assertFalse($adapter->getItem('name')->isHit());
+    }
+
+    public function testNoProcessWaitsForAnotherOneToCompute(): void
+    {
+        $redis = $this->createMock(\Redis::class);
+        $redis->method('mget')->willReturn([false]);
+        $adapter = (new CacheAdapterFactory('', '/', 'core'))
+            ->shared($redis, 'space', 60);
+
+        $callers = $adapter->get('name', static function (
+            ItemInterface $item,
+            bool &$save
+        ): array {
+            $save = false;
+
+            return array_column(debug_backtrace(), 'class');
+        });
+
+        $this->assertContains(ProxyAdapter::class, $callers);
+        $this->assertNotContains(LockRegistry::class, $callers);
     }
 }

@@ -101,7 +101,7 @@ the configuration. Every topic has a `.retry` topic with the same number of part
 | `KAFKA_DELIVERY_TIMEOUT_MS` | `5000` | How long one record may take |
 | `KAFKA_CONSUMER_GROUP` | `php-service-template` | Consumer group, also the name in the processed marks |
 | `CONSUMER_MAX_ATTEMPTS`, `KAFKA_RETRY_DELAY_MS` | `3`, `60000` | Attempts in total, and the pause between them |
-| `OUTBOX_BATCH_SIZE`, `OUTBOX_POLL_INTERVAL_MS`, `OUTBOX_LEASE_MS` | `100`, `500`, `30000` | The relay |
+| `OUTBOX_BATCH_SIZE`, `OUTBOX_POLL_INTERVAL_MS`, `OUTBOX_LEASE_MS` | `100`, `500`, `30000` | The relay. The lease must be over twice the delivery timeout, and more than a second over it |
 | `WORKER_METRICS_FILE`, `WORKER_HEARTBEAT_FILE` | off | Files that the metrics sidecar and the probe read |
 
 `KAFKA_REQUIRE_ENCRYPTION=false` exists for the load-test stack only; the chart refuses it.

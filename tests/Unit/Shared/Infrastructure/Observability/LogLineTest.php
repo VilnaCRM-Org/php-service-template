@@ -68,6 +68,7 @@ final class LogLineTest extends UnitTestCase
      * @dataProvider wholeValues
      * @dataProvider severalWords
      * @dataProvider dumps
+     * @dataProvider brackets
      * @dataProvider harmless
      */
     public function testScrubsATextAndKeepsTheRest(
@@ -187,6 +188,25 @@ final class LogLineTest extends UnitTestCase
         yield 'a list' => [
             '{"password":["a b","c d"],"size":2}',
             '{"password":[redacted],"size":2}',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function brackets(): iterable
+    {
+        yield 'a bracket at the start' => [
+            'password=[abc]hunter2 size=2',
+            'password=[redacted] size=2',
+        ];
+        yield 'a list with a bracket' => [
+            '{"password":["a]hunter2","hunter3"]}',
+            '{"password":[redacted]',
+        ];
+        yield 'a list of lists' => [
+            '{"token":[["a"],["hunter2"]]}',
+            '{"token":[redacted]',
         ];
     }
 
