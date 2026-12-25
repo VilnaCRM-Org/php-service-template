@@ -1,0 +1,8 @@
+{
+  "id": "9b2f0d2e-3c4d-4e5f-8a6b-7c8d9e0f1a2b",
+  "type": "user.registered",
+  "occurredAt": "2026-12-24T08:15:30.123Z",
+  "data": {
+    "locale": "uk"
+  }
+}

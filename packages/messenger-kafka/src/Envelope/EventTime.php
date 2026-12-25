@@ -11,7 +11,7 @@ final class EventTime
 {
     private const FORMAT = 'Y-m-d\TH:i:s\Z';
     private const RFC_3339 = <<<'REGEX'
-        /\A(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d
+        /\A(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:(?:[0-5]\d|60)
         (?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/x
         REGEX;
     private const LAST_SECOND = 253402300799;

@@ -39,10 +39,24 @@ fi
 for path in liveness readiness; do
   [[ "$(value smoke "$path")" == /* ]] || fail "smoke.$path must be a path"
 done
-specification="$(value suites openapi)"
-[[ -f "$specification" ]] || fail "suites.openapi names no file: '$specification'"
-scenario="$(value suites k6)"
-[[ -f "tests/Load/scripts/$scenario.js" ]] || fail "suites.k6 names no scenario: '$scenario'"
+
+suites="$(awk '/^[^ #]/ { in_section = ($1 == "suites:") } in_section && $1 == "-" { print $2 }' "$declaration")"
+[[ -n "$suites" ]] || fail "suites names no make target"
+while IFS= read -r suite; do
+  [[ "$suite" =~ ^[a-z][a-z0-9-]*$ ]] || fail "suites must name make targets, got '$suite'"
+  for name in "$suite" "$suite-prod-safe"; do
+    grep -qE "^([a-z0-9-]+ )*$name( [a-z0-9-]+)*:" Makefile || fail "the suite '$name' is not in the Makefile"
+  done
+done <<< "$suites"
+
+# The caller of the org workflow exists only in a service that is deployed (docs/deployment.md).
+deployed=.github/workflows/deployed-verify.yml
+if [[ -f "$deployed" ]]; then
+  expected="$(sort <<< "$suites")"
+  called="$(awk '/^ +suites:/ { on = 1 } on { print } on && /\]/ { exit }' "$deployed" |
+    grep -oE '"[a-z][a-z0-9-]*"' | tr -d '"' | sort || true)"
+  [[ "$called" = "$expected" ]] || fail "$deployed does not run the declared suites"
+fi
 
 # The declared target runs in the job `quality`, and nothing is published without it.
 # shellcheck disable=SC2016 # the text of the workflow

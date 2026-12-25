@@ -41,9 +41,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Start the application
-        run: make start
-
       - name: Run the declared target
         run: make "$(scripts/ci/check-verify.sh --print-target)"
 

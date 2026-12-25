@@ -12,6 +12,8 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      # The authority and the password of the services `platform-*` below.
+      - platform:/platform:ro
       - ./:/srv/app
       - /srv/app/vendor
       - ./infrastructure/docker/php/conf.d/app.dev.ini:/usr/local/etc/php/conf.d/app.dev.ini:ro
@@ -66,6 +68,67 @@ services:
       POOL_MODE: transaction
       AUTH_TYPE: scram-sha-256
 
+  # Kafka and Valkey as the platform runs them, with TLS, logins and rights, for `make platform-tests`.
+  platform-secrets:
+    image: &kafka apache/kafka:4.1.2@sha256:5cc2a2fd93fa2687b44015eee04fb2c3edd9e526bd64bf8bec5ff1e268772e0e
+    profiles: ['platform-tests']
+    user: root
+    network_mode: none
+    command: ['/bin/bash', '/etc/vilnacrm/platform/secrets.sh']
+    volumes:
+      - platform:/platform
+      - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
+
+  platform-kafka:
+    image: *kafka
+    profiles: ['platform-tests']
+    command: ['/bin/bash', '/etc/vilnacrm/platform/kafka.sh']
+    depends_on: &platform-secrets
+      platform-secrets:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - platform:/platform:ro
+      - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
+      - ./deploy/kafka/access.yaml:/etc/vilnacrm/access.yaml:ro
+      - ./deploy/kafka/topics.yaml:/etc/vilnacrm/topics.yaml:ro
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      test: ['CMD', 'test', '-f', '/tmp/kafka-is-ready']
+
+  platform-valkey:
+    image: &valkey valkey/valkey:9.2.2-alpine3.25@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    profiles: ['platform-tests']
+    command: ['/bin/sh', '/etc/vilnacrm/platform/valkey.sh', valkey]
+    depends_on: *platform-secrets
+    environment: &valkey-environment
+      CACHE_PREFIX: template
+    volumes: &valkey-volumes
+      - platform:/platform:ro
+      - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
+    healthcheck: &valkey-health
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      test: ['CMD-SHELL', 'valkey-cli -p 6379 --tls --cacert /platform/ca.crt ping 2>&1 | grep -q NOAUTH']
+
+  platform-sentinel:
+    image: *valkey
+    profiles: ['platform-tests']
+    command: ['/bin/sh', '/etc/vilnacrm/platform/valkey.sh', sentinel]
+    depends_on:
+      platform-valkey:
+        condition: service_healthy
+    environment: *valkey-environment
+    volumes: *valkey-volumes
+    healthcheck:
+      <<: *valkey-health
+      test: ['CMD-SHELL', 'valkey-cli -p 26379 --tls --cacert /platform/ca.crt ping 2>&1 | grep -q NOAUTH']
+
 volumes:
+  platform:
   caddy_data:
   caddy_config:

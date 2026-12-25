@@ -152,7 +152,23 @@ foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
 }
 $schema = "{$package}/resources/event-envelope.schema.json";
 $schema = json_decode((string) file_get_contents($schema), true);
-unset($schema['description'], $schema['title'], $schema['$id']);
+// The texts of the schema mean nothing to a program.
+$withoutTexts = static function (array $node) use (&$withoutTexts): array {
+    foreach (['description', 'title', '$id'] as $text) {
+        if (is_string($node[$text] ?? null)) {
+            unset($node[$text]);
+        }
+    }
+
+    return array_map(
+        static fn (mixed $value) => match (is_array($value)) {
+            true => $withoutTexts($value),
+            false => $value,
+        },
+        $node
+    );
+};
+$schema = $withoutTexts($schema);
 $lines[] = 'envelope ' . json_encode($schema, JSON_UNESCAPED_SLASHES);
 
 $lines = array_unique($lines);

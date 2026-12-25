@@ -1,6 +1,6 @@
 {{/*
 What the library chart vilna-service 0.8.0 does not have yet: credentials from Secrets, worker
-Deployments, the migration Job and the CA of Kafka (S7.5 and S7.6 of bootstrap-infrastructure). When
+Deployments, the migration Job and the CAs of Kafka and Valkey (S7.5 and S7.6 of bootstrap-infrastructure). When
 the library has them, this file and the templates next to all.yaml go away (docs/deployment.md, "Chart").
 */}}
 {{- define "php-service.v" -}}
@@ -84,7 +84,7 @@ must therefore have only letters and digits. Receives "root" and "host".
   valueFrom:
     secretKeyRef:
       name: {{ $values.kafka.credentialsSecret | quote }}
-      key: password
+      key: {{ required "vilna-service.config.KAFKA_SASL_USERNAME is required" (index $values "vilna-service").config.KAFKA_SASL_USERNAME | quote }}
 - name: KAFKA_CA_FILE
   value: /etc/kafka-ca/ca.crt
 {{- with $values.cache.secret }}
@@ -96,23 +96,40 @@ must therefore have only letters and digits. Receives "root" and "host".
     secretKeyRef:
       name: {{ . | quote }}
       key: {{ $values.cache.key | quote }}
+- name: CACHE_CA_FILE
+  value: /etc/valkey-ca/ca.crt
 {{- end }}
 {{- end -}}
 
-{{- define "php-service.kafkaCaMount" -}}
-name: kafka-ca
-mountPath: /etc/kafka-ca
-readOnly: true
+{{/* The private authorities of Kafka and, with a cache, of Valkey. Both receive "root" and render a list. */}}
+{{- define "php-service.caMounts" -}}
+- name: kafka-ca
+  mountPath: /etc/kafka-ca
+  readOnly: true
+{{- if .root.Values.cache.secret }}
+- name: valkey-ca
+  mountPath: /etc/valkey-ca
+  readOnly: true
+{{- end }}
 {{- end -}}
 
-{{- define "php-service.kafkaCaVolume" -}}
-name: kafka-ca
-configMap:
-  name: {{ .root.Values.kafka.caConfigMap | quote }}
-  defaultMode: 292 # 0444
-  items:
-    - key: ca.crt
-      path: ca.crt
+{{- define "php-service.caVolumes" -}}
+- name: kafka-ca
+  configMap:
+    name: {{ .root.Values.kafka.caConfigMap | quote }}
+    defaultMode: 292 # 0444
+    items:
+      - key: ca.crt
+        path: ca.crt
+{{- if .root.Values.cache.secret }}
+- name: valkey-ca
+  configMap:
+    name: {{ .root.Values.cache.caConfigMap | quote }}
+    defaultMode: 292 # 0444
+    items:
+      - key: ca.crt
+        path: ca.crt
+{{- end }}
 {{- end -}}
 
 {{/* The fields that every pod of this chart shares. Receives "root". */}}
@@ -129,8 +146,8 @@ securityContext:
 {{- end -}}
 
 {{/*
-Every object of the library. The web Rollout gets the credentials and the CA of Kafka, which the
-library cannot express; nothing else of its output changes.
+Every object of the library. The web Rollout gets the credentials and the CAs, which the library
+cannot express; nothing else of its output changes.
 */}}
 {{- define "php-service.objects" -}}
 {{- $ctx := dict "root" . -}}
@@ -144,8 +161,8 @@ library cannot express; nothing else of its output changes.
 {{- $pod := $doc.spec.template.spec -}}
 {{- $web := first $pod.containers -}}
 {{- $_ := set $web "env" (include "php-service.secretEnv" $ctx | fromYamlArray) -}}
-{{- $_ := set $web "volumeMounts" (append $web.volumeMounts (include "php-service.kafkaCaMount" $ctx | fromYaml)) -}}
-{{- $_ := set $pod "volumes" (append $pod.volumes (include "php-service.kafkaCaVolume" $ctx | fromYaml)) -}}
+{{- $_ := set $web "volumeMounts" (concat $web.volumeMounts (include "php-service.caMounts" $ctx | fromYamlArray)) -}}
+{{- $_ := set $pod "volumes" (concat $pod.volumes (include "php-service.caVolumes" $ctx | fromYamlArray)) -}}
 {{- $docs = append $docs (toYaml $doc) -}}
 {{- else -}}
 {{- $docs = append $docs $text -}}

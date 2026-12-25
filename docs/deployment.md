@@ -35,8 +35,9 @@ path of a request as it is, so put no address of a person into a path.
 | --- | --- |
 | `APP_SECRET` | Secret of Symfony |
 | `DB_URL`, `DB_VERSION` | PostgreSQL address with the password, and its major version |
-| `CACHE_DSN` | Valkey address with the password; empty: each pod caches in `/tmp` |
-| `CACHE_PREFIX` | Each key in Valkey begins with it and a colon. The services share one Valkey, and the user of each may use only its own prefix |
+| `CACHE_DSN` | Valkey address with the login; empty: each pod caches in `/tmp`. See [Cache](#cache) |
+| `CACHE_CA_FILE` | The authority of Valkey; empty: those of the system |
+| `CACHE_PREFIX` | Each key in Valkey begins with it and a colon. The services share one Valkey, and the user of each may use only its own prefix. Letters, digits and `_`: the platform refuses a hyphen |
 | `SERVICE_NAME`, `SERVICE_ENV` | `service` and `env` of a log line; `SERVICE_ENV` is `test` or `prod` |
 | `LOG_LEVEL` | Default `notice`. `info` adds a line for each request, which the server logs already |
 | `MESSENGER_TRANSPORT_DSN` | `kafka://default` |
@@ -50,7 +51,7 @@ library cannot do yet:
 
 | Template | Adds | Goes away when |
 | --- | --- | --- |
-| `_helpers.tpl` | Credentials from Secrets and the CA of Kafka on the web pods | S7.6 |
+| `_helpers.tpl` | Credentials from Secrets and the CAs of Kafka and Valkey on the web pods | S7.6 |
 | `workers.yaml`, `worker-metrics.yaml` | The outbox relay and the consumer, with their metrics | S7.5 |
 | `migrate.yaml` | The migration Job | S7.5 |
 | `purge.yaml` | The daily purge of the outbox and of processed marks | S7.5 |
@@ -59,6 +60,7 @@ library cannot do yet:
 `scripts/ci/check-chart-thin.sh` refuses any other template or kind. `make test-chart` runs the chart
 tests, renders every environment and applies the admission rules of the platform; `CHART_ADMISSION_CHECKER`
 names `scripts/platform_chart_admission.py` in a checkout of bootstrap-infrastructure.
+`make check-generated-service` does the same for a service that it makes from this template.
 
 What the chart expects in its namespace. It holds no value of any of them:
 
@@ -66,8 +68,9 @@ What the chart expects in its namespace. It holds no value of any of them:
 | --- | --- | --- |
 | Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
 | Secret `pg-role-template` | `username`, `password` | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, proposed in 905) |
-| Secret `kafka-user-php-service-template` | `password` | A maintainer, as a SealedSecret like the first one |
+| Secret `kafka-user-php-service-template` | One for each Kafka user of the service, named like the user: `php-service-template` | The library chart, from `kafka.sealedUsers.service` (proposed in 902). Until then a maintainer, as a SealedSecret like the first one |
 | ConfigMap `kafka-ca` | `ca.crt` | The platform, for each service with the egress class `kafka` (`authorities.kafka` in `platform/tenancy/values.yaml`, proposed in 902) |
+| ConfigMap `valkey-ca`, only with `cache.secret` | `ca.crt` | The same with the class `valkey` and `authorities.valkey` |
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
@@ -85,7 +88,21 @@ file.
 ### Cache
 
 Each pod caches in its own `/tmp` until `cache.secret` names a Secret with the address of Valkey. Add
-`valkey` to `vilna-service.egress.classes` with it; the chart refuses one without the other.
+`valkey` to `vilna-service.egress.classes` with it; the chart refuses one without the other. The address,
+as 902 describes the store (`docs/valkey.md` there):
+
+| Environment | `CACHE_DSN` |
+| --- | --- |
+| test | `rediss://<user>:<password>@valkey-0.valkey-test.svc.cluster.local:6379` |
+| prod, through Sentinel | `rediss://<user>:<password>@valkey-sentinel.valkey.svc.cluster.local:26379?sentinel=valkey&auth[]=<user>&auth[]=<password>` |
+
+The store never evicts a key and refuses writes when it is full, so a pool without a lifetime of its own
+gets one day. The user of a service may not list keys, so `cache:pool:clear` does nothing there: change
+`CACHE_PREFIX` or wait. A web pod connects anew for each request and follows a failover at once; a worker
+follows it when it starts again, after an hour at the latest.
+
+`make platform-tests` runs the cache and the Kafka transport against local copies of both stores with TLS, a
+private authority, logins and the rights of a service, the cache also through Sentinel.
 
 ## Migrations
 
@@ -105,7 +122,7 @@ the schema only grew, the older code still works.
 
 `publish.yml` runs on `main` when the repository variable `SERVICE_PUBLISH_ENABLED` is `true`:
 
-1. `quality`: the make target that `deploy/verify.yaml` names,
+1. `quality`: the make target that `deploy/verify.yaml` names. It starts the stack itself,
 2. `publish`: the org workflow builds both architectures, signs and pushes by digest,
 3. `smoke`: the signature is verified and `check-image.sh` runs on the published bytes of each
    architecture.
@@ -114,14 +131,14 @@ The org workflows `release-pr.yml` and `promote.yml` do the rest; this repositor
 workflow.
 
 A promotion to prod reads `/version.json` until every pod answers with the released commit. It asks a public
-host, so for a service behind the gateway the platform still needs another way (To do, 7).
+host, so for a service behind the gateway the platform still needs another way (To do, 9).
 
 ## Before the first deploy
 
 The service cannot run on the platform yet. bootstrap-infrastructure prepares the backends in
 [910](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/910) (`docs/backend-launch.md` there,
 with the order of the steps). Nothing here overrides that file. The pull requests 902, 904, 905, 906 and
-910 there are drafts, and one pull request may replace them: what this page takes from them holds when it is
+910 there, and 926 for the tests of a release, are drafts, and one pull request may replace them: what this page takes from them holds when it is
 merged.
 
 ### Answered
@@ -184,24 +201,41 @@ merged.
 3. **Database.** The database and login that `database.name` names in the add-on `databases` (905), with the
    sealed copy of the password for the namespace of the service. The namespace must have no route, and it
    has to be in the project of the add-on and in `ADDON_FOREIGN_OBJECTS` (PT015).
-4. **Kafka and the library chart.** This chart uses the library 0.8.0. 905 makes 0.8.1, 902 makes 0.9.0 with
-   topics, users and ACLs under the key `kafka`, and 910 makes 0.10.0. The service then moves
-   `deploy/kafka/topics.yaml` there. For `kafka-ca` follow 902; `docs/backend-launch.md` in 910 still names
-   the replicator. With `cache.secret` the pods also need the ConfigMap `valkey-ca`, which the chart does not mount yet.
-5. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
+4. **Kafka.** An owner of the names in `platform/addons/kafka/files/grants.yaml`, else `kafka-provision`
+   refuses the whole declaration:
+
+   ```yaml
+   <service>:
+     topicPrefixes: [<context>.] # the first segment of the names in deploy/kafka/topics.yaml
+     users: [<service>]
+     groupPrefixes: [<service>]
+   ```
+
+   The service then moves `deploy/kafka/topics.yaml` (with `retention.ms` below `config`, as text) and
+   `deploy/kafka/access.yaml` below `vilna-service.kafka`, and the owner seals the password twice, for `kafka`
+   and for the service. For `kafka-ca` follow 902; `docs/backend-launch.md` in 910 still names the replicator.
+5. **Library chart.** This chart uses 0.8.0, the newest release. 905 makes 0.8.1 and 910 makes 0.10.0, but 902 and
+   [926](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/926) both make 0.9.0 with other contents:
+   one of them needs a new number, and so do the rules that both add under the same names.
+6. **Valkey.** With `cache.secret`: a user of the cache in `platform/addons/valkey/values.yaml` with the keys
+   `<CACHE_PREFIX>:*`, and the authority in `authorities.valkey`.
+7. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
    `BASELINES` and its mergers in `MERGERS`. It knows the version line of `package.json`, and with 910
    those of `Cargo.toml` and `Cargo.lock`, but `autorelease.yml` writes the version into `composer.json`.
    That line must be accepted too, else each release after the first changelog is refused. `release-pr.yml` has a fixed list of services; 910 adds
    four, any other service needs its entry.
-6. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`, `workloads`,
+8. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`, `workloads`,
    `metrics.clients` (which replaces the list of the base values, so keep `argo-rollouts` in it),
    `ADDON_EXTRA_NAMESPACES`, the project and `platform/rbac/observability.yaml` (docs/backend-launch.md
    there, "Switch on the metrics"). Without them no metric is read and no alert fires.
-7. **Promotion.** The release App has to be installed on the repository, with its rulesets
+9. **Promotion.** The release App has to be installed on the repository, with its rulesets
    (docs/service-release.md there), its image and chart packages must be public, and prod needs the branch
    `deploy/prod`. `promote.yml` and `service-rollback.yml` offer only `website` and `crm`, and `SITES` in
    `scripts/_site_probe.py` has only their hosts. 910 leaves this open: the service has to be added, with a
    way to read the released commit of a service that has no public host.
+10. **Tests of a release.** `deployed-verify.yml` (926) reads the released commit in the same way, and its
+    runners reach only the hosts in `SITES`. Behind the gateway it needs a public path of the gateway to the
+    service, or a runner in the cluster.
 
 ### Quota
 
@@ -222,17 +256,33 @@ is replaced its old pod counts until it ended. A service that needs more memory 
 ## Verification
 
 `deploy/verify.yaml` declares how the service is tested: the make target before a publish, the paths
-that a deployed release must answer, and the suites that can run against a deployed host.
-`scripts/ci/check-verify.sh` fails without the declaration, or when `publish.yml` does not run it.
+that a deployed release must answer, and the make targets that test a deployed release at `SITE_URL`.
+`scripts/ci/check-verify.sh` fails without the declaration, when a target is missing, or when a workflow
+does not run what is declared. Each suite has a second target with the end `-prod-safe`, which sends only
+GET requests. CI runs them against the local stack:
 
-The org workflow `deployed-verify.yml` (S37.3), which will read the declaration after a deploy, does not
-exist yet. Until then the canary analysis is the only check on a deployed release.
+```bash
+SITE_URL=http://localhost:8081 make test-deployed-openapi test-deployed-load
+```
+
+The org workflows that use the declaration (S36.1, S37.3) come with
+[926](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/926). Until then the canary analysis is the
+only check on a deployed release. When 926 is merged:
+
+1. In `publish.yml`, move the pin of `service-publish.yml` (twice, also in `SIGNER_REF`) and add
+   `quality-target: quality` to its `with`. The org workflow then runs the target on the commit that it builds, and
+   the own job `quality` can go, together with the two lines of `check-verify.sh` that look for it.
+2. Copy `docs/examples/deployed-verify.yml` from there to `.github/workflows/deployed-verify.yml` with the
+   commit of the merge, `suites: '["test-deployed-openapi", "test-deployed-load"]'` and
+   `reports: tests/Load/results`. It needs no `deployed-verify-setup`, because the suites need only Docker.
+3. The owner sets the variable `DEPLOYED_VERIFY_ENABLED` when the service has an address (To do, 10).
 
 ## Other files in `deploy/`
 
 | File | For |
 | --- | --- |
 | `kafka/topics.yaml` | The topics that this service owns ([Kafka](kafka.md#topics)) |
+| `kafka/access.yaml` | Its user in Kafka and the rights of it |
 | `routes/<service>.json` | The routes of the service in the API gateway |
 | `flags/<env>.yaml` | Feature flags of GO Feature Flag |
 | `Tiltfile` | The local cluster |
@@ -241,9 +291,10 @@ exist yet. Until then the canary analysis is the only check on a deployed releas
 
 1. Replace `php-service-template` and `php_service_template` in `deploy/`, `config/packages/` and
    `docker-compose*.yml` and `.env` with the name of the repository; the chart must have that name too.
-2. Name the topic prefix and the topics in `deploy/kafka/topics.yaml` and `config/packages/messenger.yaml`.
-3. Set the database name and the host names of the route in `deploy/chart/values*.yaml`.
-4. Run `make check-deploy` and `make test-chart`.
+2. Name the topic prefix and the topics in `deploy/kafka/*.yaml` and `config/packages/messenger.yaml`.
+3. Set the database name, `CACHE_PREFIX` and the host names of the route in `deploy/chart/values*.yaml`.
+4. Run `make check-deploy` and `make test-chart`. `scripts/ci/check-generated-service.sh` does these four steps in CI
+   and shows them as commands.
 5. The owner registers the service in the catalog of bootstrap-infrastructure, seals the Secrets, adds
    the cosign key to the environment `publish` and sets `SERVICE_PUBLISH_ENABLED`.
 

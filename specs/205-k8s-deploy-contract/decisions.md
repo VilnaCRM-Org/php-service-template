@@ -16,9 +16,10 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | ADR-T7: `symfony/monolog-bundle`, level `info` | `monolog/monolog` alone, level `notice` | One handler needs no bundle. `info` repeats each request, which Caddy logs already |
 | PT-NFR-9: no line without `trace_id` | The line "A command failed." has only `service` and `env` | It must also work when the application does not start. The logger writes the same error with its trace, when there is one |
 | ADR-T8: `ci.yml`, `promote.yml` in the service | `publish.yml`, `service-ci.yml`, `chart-testing.yml`, `deploy-checks.yml`; the org promotes | The website and `docs/service-release.md` |
-| FR-11: a CI job that installs the package into a consumer | `make package-tests` runs the package with its own configuration | There is no released version to install yet |
-| S13.7: `deployed-verify` runs after a deploy | Only the declaration `deploy/verify.yaml` | The org workflow does not exist (S37.3) |
-| ADR-T9: Valkey in Compose | None | A local cache in files is enough; Valkey is optional (`cache.secret`) |
+| FR-11: a CI job that installs the package into a consumer | `make check-package-install`: a repository in `var/` stands in for the split one | Nothing is released yet |
+| S13.7: `deployed-verify` runs after a deploy | The declaration, its check and the suites, which CI runs against the local stack | The org workflow is in the draft 926 (S37.3), and a workflow can only be pinned to a merged commit |
+| ADR-T9: Valkey in Compose | Only for `make platform-tests`, with TLS, logins and Sentinel | A local cache in files is enough; Valkey is optional (`cache.secret`) |
+| PT-FR-20: Valkey standalone | Also through Sentinel, with a private authority | The platform runs it so in prod (902) |
 | PT-FR-15: kubeconform in CI | The admission rules of the platform, in `make test-chart` | The website; they check more than the shape |
 | T24.4.3: a CI run with a broken arm64 `rdkafka` | Tried on amd64, by hand: `check-image.sh` fails with "PHP lacks rdkafka" | The arm64 job runs the same script. A pull request only to turn CI red is still to do |
 | PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |

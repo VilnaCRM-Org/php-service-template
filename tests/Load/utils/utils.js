@@ -12,7 +12,10 @@ export default class Utils {
     const host = this.getEnv('API_HOST') ?? config.apiHost;
     const port = this.getEnv('API_PORT') ?? config.apiPort;
 
-    this.baseUrl = `http://${host}:${port}/api`;
+    // The address of a deployed service; the local stack has a host and a port.
+    const site = this.getEnv('SITE_URL') ?? `http://${host}:${port}`;
+
+    this.baseUrl = `${site}/api`;
     this.baseHttpUrl = this.baseUrl;
   }
 

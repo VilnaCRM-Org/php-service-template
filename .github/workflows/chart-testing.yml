@@ -85,3 +85,8 @@ jobs:
         env:
           CHART_ADMISSION_CHECKER: .bootstrap-infrastructure/scripts/platform_chart_admission.py
         run: make test-chart
+
+      - name: Test the chart of a service made from this template
+        env:
+          CHART_ADMISSION_CHECKER: ${{ github.workspace }}/.bootstrap-infrastructure/scripts/platform_chart_admission.py
+        run: make check-generated-service

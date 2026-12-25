@@ -163,6 +163,42 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
   assert_output --partial 'does not need the job quality'
 }
 
+@test "a suite without a target that only reads fails" {
+  sed -i 's/ test-deployed-load-prod-safe:/:/' "$PROJECT_ROOT/Makefile"
+  run "$checks/check-verify.sh"
+  assert_failure
+  assert_output --partial "'test-deployed-load-prod-safe' is not in the Makefile"
+}
+
+@test "a declaration without suites fails" {
+  sed -i '/^  - test-deployed/d' "$PROJECT_ROOT/deploy/verify.yaml"
+  run "$checks/check-verify.sh"
+  assert_failure
+  assert_output --partial 'suites names no make target'
+}
+
+@test "the caller of deployed-verify.yml must run the declared suites" {
+  caller="$PROJECT_ROOT/.github/workflows/deployed-verify.yml"
+  printf '    with:\n      suites: >-\n        ["test-deployed-openapi",\n        "test-deployed-load"]\n      profile: "test"\n' > "$caller"
+  run "$checks/check-verify.sh"
+  assert_success
+  sed -i 's/"test-deployed-openapi",//' "$caller"
+  run "$checks/check-verify.sh"
+  assert_failure
+  assert_output --partial 'does not run the declared suites'
+}
+
+@test "a suite for a deployed release refuses anything but an address" {
+  for address in '' 'https://a.example;id' 'https://a.example/path'; do
+    SITE_URL="$address" run make -C "$repository" test-deployed-openapi
+    assert_failure
+    assert_output --partial 'SITE_URL must be the address'
+    SITE_URL="${address:-x}" run "$repository/tests/Load/execute-load-test.sh" health
+    assert_failure
+    assert_output --partial 'SITE_URL is not an address'
+  done
+}
+
 @test "code for AWS fails" {
   for line in 'use Aws\Sqs\SqsClient;' 'AWS_REGION' 'localstack' 'amazonaws.com' 'ecr' 'EMF'; do
     printf '<?php\n// %s\n' "$line" > "$PROJECT_ROOT/src/Shared/Aws.php"

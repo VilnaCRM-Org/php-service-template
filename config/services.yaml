@@ -9,7 +9,8 @@ parameters:
   app.event_topics: {}
   # Defaults for an environment that sets nothing; the production image has no .env file.
   env(CACHE_DSN): ''
-  env(CACHE_PREFIX): php-service-template
+  env(CACHE_PREFIX): template
+  env(CACHE_CA_FILE): ''
   env(SERVICE_NAME): php-service-template
   env(SERVICE_ENV): prod
 
@@ -56,6 +57,7 @@ services:
       $dsn: '%env(CACHE_DSN)%'
       $directory: '%kernel.cache_dir%/pools/app'
       $prefix: '%env(CACHE_PREFIX)%'
+      $caFile: '%env(CACHE_CA_FILE)%'
 
   App\Shared\Infrastructure\Observability\LogContextProcessor:
     arguments:

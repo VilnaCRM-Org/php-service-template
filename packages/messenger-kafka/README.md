@@ -77,6 +77,8 @@ $connection->transactional(function () use ($outbox, $orderId): void {
 `$outbox` is `OutboxWriter`. `messenger-kafka:outbox:relay` sends the events; it runs until SIGTERM, or for one round
 with `--once`. Several can run at a time.
 
+The id must be a UUID v7 or v5.
+
 To lose an event is allowed only for a topic in `best_effort_topics`; those may be sent through the
 transport itself.
 

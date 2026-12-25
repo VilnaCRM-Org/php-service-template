@@ -6,8 +6,8 @@ namespace VilnaCRM\MessengerKafka\Envelope;
 
 /**
  * The event envelope that every VilnaCRM service writes, in Rust and in PHP:
- * `{"id","type","occurredAt","data"}`, and `userId` before `data` in a
- * notification.
+ * `{"id","type","occurredAt","data"}`, and `userId` and `projectId` before `data`
+ * in a notification.
  */
 final readonly class EventEnvelope
 {
@@ -19,7 +19,8 @@ final readonly class EventEnvelope
         public string $type,
         public \DateTimeImmutable $occurredAt,
         public array $data,
-        public ?string $userId = null
+        public ?string $userId = null,
+        public ?string $projectId = null
     ) {
     }
 }

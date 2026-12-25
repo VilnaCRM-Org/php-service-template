@@ -6,8 +6,11 @@ this page describes how the template uses it and how to run it.
 
 ## Envelope
 
-The record is the one that the Rust services write and read
-(`packages/messenger-kafka/resources/event-envelope.schema.json`):
+The record is the one that the Rust services write and read. Its contract is
+`packages/messenger-kafka/resources/event-envelope.schema.json`, a copy of
+`contracts/event-envelope/v1.schema.json` in
+[bootstrap-infrastructure 902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902), which is
+still a draft; the examples of the contract are tests of the package. When it changes there, copy it again.
 
 ```json
 {
@@ -17,6 +20,10 @@ The record is the one that the Rust services write and read
   "data": { "orderId": "…" }
 }
 ```
+
+The id is a UUID v7, or a v5 made from the source of the event; a random one is refused, because a repeated
+event must keep its id. A notification also has `userId` or `projectId`. A consumer takes more than it may
+write: ids of any version, any time zone and members that it does not know.
 
 The key is the id of the aggregate. A payload has at most 65536 bytes
 and no member whose name contains `email`, `token`, `password` or `secret`: other services ask the owner
@@ -89,6 +96,9 @@ credentials.
 application never does: `auto_setup` is refused, and `scripts/ci/check-kafka-config.sh` keeps it out of
 the configuration. Every topic has a `.retry` topic with the same number of partitions and a `.dlq` topic.
 
+`deploy/kafka/access.yaml` declares the user of the service and its rights: it reads and writes the topics with
+its prefix and uses the groups that begin with its name. It needs no right on the cluster.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -111,10 +121,15 @@ the configuration. Every topic has a `.retry` topic with the same number of part
 ```bash
 make package-static
 make package-tests
+make platform-tests
+make check-package-install
 ```
 
 The first runs Psalm and the mutation tests. The second runs the package against a real Kafka, PostgreSQL
-and PgBouncer in Docker Compose.
+and PgBouncer in Docker Compose. The third uses a Kafka like the one of the platform, with TLS from a private
+authority, SCRAM and only the rights of `deploy/kafka/access.yaml`. The last splits the committed package as a
+release does, installs it with Composer into the empty project `scripts/ci/package-consumer`, and sends events
+through it, one of them twice. It publishes nothing.
 
 ## Releases
 

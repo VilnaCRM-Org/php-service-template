@@ -75,6 +75,11 @@ tests:
     asserts:
       - failedTemplate: { errorPattern: egress.classes }
 
+  - it: refuses a prefix that the platform refuses as a pattern of keys
+    set: { vilna-service.config.CACHE_PREFIX: php-service-template }
+    asserts:
+      - failedTemplate: { errorPattern: CACHE_PREFIX }
+
   - it: refuses the address of the database in the ConfigMap
     set: { vilna-service.config.DB_URL: 'postgresql://a:b@c/d' }
     asserts:

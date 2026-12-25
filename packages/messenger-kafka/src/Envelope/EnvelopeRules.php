@@ -16,6 +16,16 @@ final class EnvelopeRules
         /\A(?=.{1,128}\z)
         [a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\z/x
         REGEX;
+    // What the contract of the platform allows to write. A repeated event keeps its id, so a
+    // random one is refused: v7 is new, and v5 comes from the source of the event.
+    private const EVENT_ID = <<<'REGEX'
+        /\A[0-9a-f]{8}-[0-9a-f]{4}-[57][0-9a-f]{3}
+        -[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/xi
+        REGEX;
+    private const ANY_ID = <<<'REGEX'
+        /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}
+        -[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/xi
+        REGEX;
     private const FORBIDDEN_MEMBERS = '/email|token|password|secret/i';
 
     public function assertSize(string $payload): void
@@ -31,6 +41,23 @@ final class EnvelopeRules
         InvalidEnvelope::unless(
             preg_match(self::TYPE, $type) === 1,
             'The event type is not valid.'
+        );
+    }
+
+    /** Stricter than what is read: a consumer takes the ids of others as they are. */
+    public function assertWritableIds(EventEnvelope $envelope): void
+    {
+        InvalidEnvelope::unless(
+            preg_match(self::EVENT_ID, $envelope->id) === 1,
+            '"id" is not a UUID v7 or v5.'
+        );
+        $ids = array_filter(
+            [$envelope->userId, $envelope->projectId],
+            is_string(...)
+        );
+        InvalidEnvelope::unless(
+            preg_grep(self::ANY_ID, $ids, PREG_GREP_INVERT) === [],
+            '"userId" or "projectId" is not a UUID.'
         );
     }
 

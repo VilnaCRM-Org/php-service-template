@@ -77,7 +77,7 @@ spec:
               mountPath: /tmp
             - name: metrics
               mountPath: /tmp/metrics
-            - {{- include "php-service.kafkaCaMount" $ctx | nindent 14 }}
+            {{- include "php-service.caMounts" $ctx | nindent 12 }}
         - name: metrics
           image: {{ include "php-service.image" $ctx }}
           imagePullPolicy: IfNotPresent
@@ -112,5 +112,5 @@ spec:
         - name: metrics
           emptyDir:
             sizeLimit: 8Mi
-        - {{- include "php-service.kafkaCaVolume" $ctx | nindent 10 }}
+        {{- include "php-service.caVolumes" $ctx | nindent 8 }}
 {{- end }}

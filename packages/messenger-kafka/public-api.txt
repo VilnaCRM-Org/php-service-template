@@ -1,5 +1,6 @@
 class VilnaCRM\MessengerKafka\Envelope\EventEnvelope
-class VilnaCRM\MessengerKafka\Envelope\EventEnvelope method __construct(string $id, string $type, DateTimeImmutable $occurredAt, array $data, ?string $userId (optional)): none
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope method __construct(string $id, string $type, DateTimeImmutable $occurredAt, array $data, ?string $userId (optional), ?string $projectId (optional)): none
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property ?string $projectId
 class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property ?string $userId
 class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property DateTimeImmutable $occurredAt
 class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property array $data
@@ -81,7 +82,7 @@ configuration vilnacrm_messenger_kafka.metrics.snapshot_file defaults to ""
 configuration vilnacrm_messenger_kafka.outbox.batch_size defaults to 100
 configuration vilnacrm_messenger_kafka.outbox.lease_ms defaults to 30000
 configuration vilnacrm_messenger_kafka.outbox.poll_interval_ms defaults to 500
-envelope {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["id","type","occurredAt","data"],"properties":{"id":{"description":"UUID v7 of the event; in a notification UUID v5 of '<event id>|<type>'.","type":"string","format":"uuid"},"type":{"type":"string","maxLength":128,"pattern":"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"},"occurredAt":{"type":"string","format":"date-time"},"userId":{"description":"Only in a notification: the user whom it is for.","type":"string","format":"uuid"},"data":{"type":"object"}}}
+envelope {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["id","type","occurredAt","data"],"properties":{"id":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[57][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},"type":{"type":"string","maxLength":128,"pattern":"^[a-z][a-z0-9]*([._-][a-z0-9]+)*$"},"occurredAt":{"type":"string","pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]{1,9})?Z$"},"data":{"type":"object","propertyNames":{"not":{"pattern":"^([Ee]mail|[Pp]assword|[Tt]oken|[Ss]ecret)$"}}},"userId":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},"projectId":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"}}}
 interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface
 interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface method handle(VilnaCRM\MessengerKafka\Event\InboundEvent $event): void
 interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface static method eventTypes(): array

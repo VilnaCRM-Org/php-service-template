@@ -2,6 +2,8 @@ suite: web
 templates: [templates/all.yaml]
 set:
   vilna-service.image.digest: sha256:abababababababababababababababababababababababababababababababab
+  # A service has another one.
+  database.name: example
 release: { name: php-service-template, namespace: php-service-template }
 values: [../values-prod.yaml]
 tests:
@@ -14,12 +16,12 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: KAFKA_SASL_PASSWORD
-            valueFrom: { secretKeyRef: { name: kafka-user-php-service-template, key: password } }
+            valueFrom: { secretKeyRef: { name: kafka-user-php-service-template, key: php-service-template } }
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: DB_URL
-            value: postgresql://$(DB_USER):$(DB_PASSWORD)@pg-pooler.databases.svc.cluster.local:5432/template?sslmode=require
+            value: postgresql://$(DB_USER):$(DB_PASSWORD)@pg-pooler.databases.svc.cluster.local:5432/example?sslmode=require
       - contains: { path: 'spec.template.spec.containers[0].volumeMounts', content: { name: tmp, mountPath: /tmp } }
       - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
       - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
@@ -53,3 +55,13 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: { name: CACHE_DSN, valueFrom: { secretKeyRef: { name: valkey, key: dsn } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CACHE_CA_FILE, value: /etc/valkey-ca/ca.crt } }
+      - contains: { path: 'spec.template.spec.containers[0].volumeMounts', content: { name: valkey-ca, mountPath: /etc/valkey-ca, readOnly: true } }
+      - contains: { path: spec.template.spec.volumes, content: { name: valkey-ca }, any: true }
+
+  - it: needs no certificate of Valkey without a cache
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - contains: { path: spec.template.spec.volumes, content: { name: kafka-ca }, any: true }
+      - notContains: { path: spec.template.spec.volumes, content: { name: valkey-ca }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CACHE_CA_FILE }, any: true }

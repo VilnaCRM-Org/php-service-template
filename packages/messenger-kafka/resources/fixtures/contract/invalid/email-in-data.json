@@ -1,0 +1,8 @@
+{
+  "id": "01937f5e-7c1a-7b3c-9d2e-4f5a6b7c8d9e",
+  "type": "user.registered",
+  "occurredAt": "2026-12-24T08:15:30.123Z",
+  "data": {
+    "email": "someone"
+  }
+}

@@ -20,11 +20,15 @@ final readonly class CacheAdapterFactory
         'timeout' => 0.5,
         'read_timeout' => 0.5,
     ];
+    // Valkey never evicts a key, and a full one refuses writes. So a key without
+    // an expiry of its own lives a day.
+    private const LIFETIME = 86400;
 
     public function __construct(
         private string $dsn,
         private string $directory,
-        private string $prefix
+        private string $prefix,
+        private string $caFile = ''
     ) {
     }
 
@@ -39,7 +43,7 @@ final readonly class CacheAdapterFactory
                 $this->directory
             ),
             default => $this->shared(
-                AbstractAdapter::createConnection($this->dsn, self::OPTIONS),
+                AbstractAdapter::createConnection($this->dsn, $this->options()),
                 $namespace,
                 $defaultLifetime
             ),
@@ -55,15 +59,29 @@ final readonly class CacheAdapterFactory
         string $namespace,
         int $defaultLifetime
     ): AdapterInterface {
-        $adapter = new RedisAdapter(
-            $connection,
-            $this->prefix,
-            $defaultLifetime
-        );
+        $lifetime = match ($defaultLifetime) {
+            0 => self::LIFETIME,
+            default => $defaultLifetime,
+        };
+        $adapter = new RedisAdapter($connection, $this->prefix, $lifetime);
         // Symfony lets one process of a pod compute a value while the others wait. When Valkey
         // hangs, each would wait for all before it, and the health check would miss its time.
         $adapter->setCallbackWrapper(null);
 
-        return new ProxyAdapter($adapter, $namespace, $defaultLifetime);
+        return new ProxyAdapter($adapter, $namespace, $lifetime);
+    }
+
+    /**
+     * Without a file PHP trusts the authorities of the system. It always checks
+     * the certificate and the name in it, for Valkey and for Sentinel.
+     *
+     * @return array<string, array<string, string>|bool|float>
+     */
+    private function options(): array
+    {
+        return match ($this->caFile) {
+            '' => self::OPTIONS,
+            default => self::OPTIONS + ['ssl' => ['cafile' => $this->caFile]],
+        };
     }
 }

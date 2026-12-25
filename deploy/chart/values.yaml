@@ -18,16 +18,18 @@ database:
   name: template
   credentialsSecret: pg-role-template
 
-# The Secret has `password`; the user is KAFKA_SASL_USERNAME below. The ConfigMap has `ca.crt`.
+# The platform makes both. The Secret has one key for each Kafka user of the service, named like the user
+# (KAFKA_SASL_USERNAME below), with its password. The ConfigMap has `ca.crt`.
 kafka:
   credentialsSecret: kafka-user-php-service-template
   caConfigMap: kafka-ca
 
 # Without a Secret each pod caches in its own /tmp. With one, add the class `valkey` to
-# vilna-service.egress.classes.
+# vilna-service.egress.classes. The platform makes the ConfigMap, with `ca.crt`.
 cache:
   secret: ''
   key: dsn
+  caConfigMap: valkey-ca
 
 migration:
   backoffLimit: 3
@@ -137,7 +139,8 @@ vilna-service:
     # In each log line. SERVICE_ENV is `test` or `prod` and also names the directory below `sealed`.
     SERVICE_NAME: php-service-template
     # The keys in the shared Valkey begin with it; the user of the service may use no others.
-    CACHE_PREFIX: php-service-template
+    # The platform refuses a prefix with a hyphen.
+    CACHE_PREFIX: template
     DB_VERSION: '19'
     KAFKA_CLIENT_ID: php-service-template
     KAFKA_CONSUMER_GROUP: php-service-template

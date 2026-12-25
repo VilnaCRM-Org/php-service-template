@@ -17,6 +17,7 @@ final class RecordParser
      *     type: string,
      *     occurredAt: string,
      *     userId: string|null,
+     *     projectId: string|null,
      *     data: array<array-key, array|bool|float|int|string|null>
      * }
      */
@@ -28,11 +29,8 @@ final class RecordParser
             'id' => self::text($members, 'id'),
             'type' => self::text($members, 'type'),
             'occurredAt' => self::text($members, 'occurredAt'),
-            // Absent in an event; when it is there, it must be a string.
-            'userId' => match (array_key_exists('userId', $members)) {
-                true => self::text($members, 'userId'),
-                false => null,
-            },
+            'userId' => self::optionalText($members, 'userId'),
+            'projectId' => self::optionalText($members, 'projectId'),
             'data' => $members['data'],
         ];
     }
@@ -68,6 +66,19 @@ final class RecordParser
             $value instanceof \stdClass,
             sprintf('%s is missing or not an object.', $name)
         );
+    }
+
+    /**
+     * Absent in an event; when the member is there, it must be a string.
+     *
+     * @param array<array-key, array|bool|float|int|string|null> $members
+     */
+    private static function optionalText(array $members, string $name): ?string
+    {
+        return match (array_key_exists($name, $members)) {
+            true => self::text($members, $name),
+            false => null,
+        };
     }
 
     /**

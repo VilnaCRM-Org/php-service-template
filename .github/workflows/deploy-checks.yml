@@ -1,5 +1,6 @@
 # What a deploy relies on, on every pull request (docs/deployment.md):
-#   contract   the thin chart, migrations, Kafka topics, the verify declaration, no AWS, the package
+#   contract   the thin chart, migrations, Kafka topics, the verify declaration, no AWS, the package,
+#              the platform's Kafka and Valkey, the suites for a deployed release
 #   image      the production image for amd64 and arm64, each on its own kind of runner
 name: deploy checks
 
@@ -43,6 +44,20 @@ jobs:
 
       - name: Test the package against Kafka, PostgreSQL and PgBouncer
         run: make package-tests
+
+      - name: Install the package into a project of its own
+        run: make check-package-install
+
+      - name: Test against Kafka and Valkey with the TLS, logins and rights of the platform
+        run: make platform-tests
+
+      # The suites that the platform will run against a deployed release, here against this stack.
+      - name: Run the suites for a deployed release
+        env:
+          SITE_URL: http://localhost:8081
+        run: |
+          make setup-test-db
+          make test-deployed-openapi test-deployed-openapi-prod-safe test-deployed-load-prod-safe
 
   # An extension that does not build on arm64 fails here, before it can block a release (S24.4).
   image:

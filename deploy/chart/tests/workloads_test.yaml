@@ -2,6 +2,8 @@ suite: workers and jobs
 templates: [templates/workers.yaml, templates/worker-metrics.yaml, templates/migrate.yaml, templates/purge.yaml]
 set:
   vilna-service.image.digest: sha256:abababababababababababababababababababababababababababababababab
+  # A service has another one.
+  database.name: example
 release: { name: php-service-template, namespace: php-service-template }
 values: [../values-prod.yaml]
 tests:
@@ -15,6 +17,14 @@ tests:
           path: spec.template.spec.containers[0].image
           value: ghcr.io/vilnacrm-org/php-service-template@sha256:abababababababababababababababababababababababababababababababab
       - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
+
+  - it: gives a worker the certificates of Kafka and of the cache
+    template: templates/workers.yaml
+    set: { cache.secret: valkey, vilna-service.egress.classes: [databases, kafka, valkey] }
+    asserts:
+      - contains: { path: spec.template.spec.volumes, content: { name: kafka-ca }, any: true }
+      - contains: { path: spec.template.spec.volumes, content: { name: valkey-ca }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].volumeMounts', content: { name: valkey-ca, mountPath: /etc/valkey-ca, readOnly: true } }
 
   - it: starts the new pod of a worker only after the old one ended, or a rollout does not fit into the quota
     template: templates/workers.yaml
@@ -57,7 +67,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: DB_URL
-            value: postgresql://$(DB_USER):$(DB_PASSWORD)@pg-rw.databases.svc.cluster.local:5432/template?sslmode=require
+            value: postgresql://$(DB_USER):$(DB_PASSWORD)@pg-rw.databases.svc.cluster.local:5432/example?sslmode=require
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: KAFKA_SASL_PASSWORD }, any: true }
       - notExists: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]' }
 

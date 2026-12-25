@@ -53,6 +53,67 @@ final class CacheAdapterFactoryTest extends UnitTestCase
         $this->assertFalse($adapter->getItem('name')->isHit());
     }
 
+    /**
+     * @dataProvider lifetimes
+     */
+    public function testEachKeyInValkeyExpires(
+        int $lifetime,
+        int $seconds
+    ): void {
+        $redis = $this->createMock(\Redis::class);
+        $redis->method('exec')->willReturn([true]);
+        $redis->expects($this->once())
+            ->method('setEx')
+            ->with('core:space:name', $seconds);
+        $adapter = (new CacheAdapterFactory('', '/', 'core'))
+            ->shared($redis, 'space', $lifetime);
+
+        $item = $adapter->getItem('name')->set('value');
+
+        $this->assertTrue($adapter->save($item));
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function lifetimes(): iterable
+    {
+        yield 'a day without a lifetime' => [0, 86400];
+        yield 'the lifetime of the pool' => [60, 60];
+    }
+
+    /**
+     * @dataProvider authorities
+     *
+     * @param array<string, array<string, string>> $expected
+     */
+    public function testNamesTheAuthorityOfValkey(
+        string $file,
+        array $expected
+    ): void {
+        $factory = new CacheAdapterFactory('', '/', 'core', $file);
+        $options = (new \ReflectionMethod($factory, 'options'))
+            ->invoke($factory);
+
+        $this->assertSame(
+            [
+                'lazy' => true,
+                'timeout' => 0.5,
+                'read_timeout' => 0.5,
+            ] + $expected,
+            $options
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, array<string, string>>}>
+     */
+    public static function authorities(): iterable
+    {
+        yield 'of the system' => ['', []];
+        yield 'private' => ['/ca.crt', ['ssl' => ['cafile' => '/ca.crt']]];
+    }
+
     public function testNoProcessWaitsForAnotherOneToCompute(): void
     {
         $redis = $this->createMock(\Redis::class);

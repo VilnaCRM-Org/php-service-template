@@ -22,7 +22,8 @@ final class EnvelopeCodec
 
     public function encode(EventEnvelope $envelope): string
     {
-        $this->assertNames($envelope);
+        $this->rules->assertType($envelope->type);
+        $this->rules->assertWritableIds($envelope);
 
         try {
             $payload = json_encode(
@@ -56,7 +57,8 @@ final class EnvelopeCodec
             $members['type'],
             EventTime::read($members['occurredAt']),
             $members['data'],
-            $members['userId']
+            $members['userId'],
+            $members['projectId']
         );
         $this->assertNames($envelope);
 
@@ -68,6 +70,10 @@ final class EnvelopeCodec
         $this->rules->assertUuid($envelope->id, 'id');
         $this->rules->assertType($envelope->type);
         $this->rules->assertUuid($envelope->userId ?? $envelope->id, 'userId');
+        $this->rules->assertUuid(
+            $envelope->projectId ?? $envelope->id,
+            'projectId'
+        );
     }
 
     /**
@@ -75,12 +81,13 @@ final class EnvelopeCodec
      */
     private function members(EventEnvelope $envelope): array
     {
-        // A notification has a user, an event has none.
+        // A notification has a user or a project, an event has neither.
         return array_filter([
             'id' => strtolower($envelope->id),
             'type' => $envelope->type,
             'occurredAt' => EventTime::write($envelope->occurredAt),
             'userId' => strtolower((string) $envelope->userId),
+            'projectId' => strtolower((string) $envelope->projectId),
             // An empty PHP array would become `[]`, and the contract says object.
             'data' => (object) $envelope->data,
         ]);

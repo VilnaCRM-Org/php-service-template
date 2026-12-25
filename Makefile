@@ -164,6 +164,10 @@ package-tests: ## Run the tests of packages/messenger-kafka against Kafka, Postg
 	$(DOCKER_COMPOSE) --profile package-tests up --detach --wait database kafka pgbouncer
 	$(EXEC_PHP_TEST_ENV) $(PHPUNIT) --configuration packages/messenger-kafka/phpunit.xml.dist
 
+platform-tests: ## Run the transport and the cache against a local Kafka and Valkey with TLS, logins and rights
+	$(DOCKER_COMPOSE) --profile platform-tests up --detach --wait php platform-kafka platform-valkey platform-sentinel
+	$(EXEC_PHP_TEST_ENV) $(PHPUNIT) --fail-on-skipped --fail-on-warning tests/Platform
+
 package-static: ## Run the static analysis and the mutation tests of packages/messenger-kafka
 	$(EXEC_PHP_TEST_ENV) ./vendor/bin/psalm --config=packages/messenger-kafka/psalm.xml --no-progress
 	$(EXEC_PHP_TEST_ENV) sh -c 'cd packages/messenger-kafka && PATH="$$OLDPWD/vendor/bin:$$PATH" \
@@ -176,6 +180,9 @@ package-api: ## Write the public API of packages/messenger-kafka to its public-a
 check-package: ## Check that packages/messenger-kafka can be released under the version of its changelog
 	PHP="$(DOCKER_COMPOSE) exec -T php php" ./scripts/ci/check-package.sh $(tag)
 
+check-package-install: ## Install packages/messenger-kafka into a throwaway project and send events with it
+	DOCKER_COMPOSE="$(DOCKER_COMPOSE)" ./scripts/ci/check-package-install.sh
+
 check-deploy: ## Check the deploy files: thin chart, migrations, Kafka topics, verify declaration, no AWS
 	./scripts/ci/check-chart-thin.sh
 	./scripts/ci/check-migrations.sh $(base_ref)
@@ -185,6 +192,9 @@ check-deploy: ## Check the deploy files: thin chart, migrations, Kafka topics, v
 
 test-chart: ## Lint, test and render deploy/chart (needs helm and helm-unittest)
 	./scripts/ci/test-chart.sh
+
+check-generated-service: ## Make a service from this template and run its deploy and chart checks (needs what test-chart needs)
+	./scripts/ci/check-generated-service.sh
 
 check-image: ## Build the production image and check it the way the cluster runs it
 	$(DOCKER) build --file infrastructure/docker/Dockerfile --tag $(PRODUCTION_IMAGE) \
@@ -196,8 +206,9 @@ scan-image: ## Fail on a critical vulnerability or a secret in the production im
 		'cat > /tmp/image.tar && trivy image --input /tmp/image.tar --scanners secret --severity HIGH,CRITICAL --exit-code 1 --no-progress && \
 		trivy image --input /tmp/image.tar --scanners vuln,secret --severity CRITICAL --exit-code 1 --no-progress'
 
-# publish.yml runs it before anything is built (deploy/verify.yaml).
-quality: composer-lock-check validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-static package-tests ## Run what must pass before a publish
+# publish.yml runs it before anything is built (deploy/verify.yaml). It starts the stack itself, because the org
+# workflow runs nothing but this target.
+quality: start composer-lock-check validate-configuration check-deploy psalm deptrac setup-test-db all-tests package-static package-tests platform-tests ## Run what must pass before a publish
 
 all-tests: unit-tests integration-tests behat ## Run unit, integration and e2e tests
 
@@ -223,6 +234,30 @@ spike-load-tests: build-k6-docker ## Run load tests with a spike of extreme load
 
 load-tests: build-k6-docker ## Run load tests
 	$(call RUN_LOAD_TEST,tests/Load/run-load-tests.sh)
+
+# The suites of deploy/verify.yaml. The org workflow `deployed-verify.yml` runs them against the address in SITE_URL,
+# and in prod the ones that end in `-prod-safe`, which send only GET requests.
+test-deployed-openapi: ## Check that a deployed release answers as its OpenAPI spec says
+	$(call TEST_DEPLOYED_OPENAPI)
+
+test-deployed-openapi-prod-safe: ## The same with GET requests only
+	$(call TEST_DEPLOYED_OPENAPI,--include-method GET)
+
+define TEST_DEPLOYED_OPENAPI
+	$(CHECK_SITE_URL)
+	$(DOCKER) run --rm --network=host -v $(CURDIR)/.github/openapi-spec:/data:ro $(SCHEMATHESIS_IMAGE) run --checks all \
+		/data/spec.yaml --url "$$SITE_URL" --phases=examples,coverage $(1)
+endef
+
+# The scenario only reads, so both are the same.
+test-deployed-load test-deployed-load-prod-safe: build-k6-docker ## Send the smoke load to a deployed release
+	$(CHECK_SITE_URL)
+	./tests/Load/execute-load-test.sh health true false false false deployed-
+
+define CHECK_SITE_URL
+	@echo "$$SITE_URL" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]+)?$$' || { \
+		echo 'SITE_URL must be the address of the deployed service, for example https://api.example.com' >&2; exit 1; }
+endef
 
 build-k6-docker:
 	$(DOCKER) build -t k6 -f ./tests/Load/Dockerfile .
