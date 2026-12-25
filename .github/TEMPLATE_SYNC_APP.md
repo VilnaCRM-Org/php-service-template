@@ -14,9 +14,9 @@ By configuring a GitHub App, you can automate repository synchronization while e
 
    - Create and configure the GitHub App with the required permissions (`Administration`, `Contents`, `Issues`, `Metadata`, and `Pull Requests`).
 
-2. **Repository Secrets**:
+2. **Environment Secrets**:
 
-   - Configure secrets for the private key and App ID.
+   - Create the environment `org-deploy-app`, limited to the `main` branch, and configure the secrets for the private key and App ID there. Never store them as repository or organisation secrets.
 
 3. **Branch Protection Rules**:
    - Set branch protection rules to allow force pushing by the GitHub App.
@@ -36,6 +36,7 @@ on:
 jobs:
   repo-sync:
     runs-on: ubuntu-latest
+    environment: org-deploy-app # holds the App secrets, main branch only
 
     steps:
       - name: Generate token to read from source repo

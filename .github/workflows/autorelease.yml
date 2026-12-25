@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The App key and id live in this environment (branch policy: main only, no
+    # required reviewer), so only a job on main can mint the App token (#370).
+    environment: org-deploy-app
 
     steps:
       - name: Generate token
