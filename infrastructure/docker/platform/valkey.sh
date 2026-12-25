@@ -28,7 +28,7 @@ if [ "$role" = valkey ]; then
         echo "maxmemory-policy noeviction"
         echo 'save ""'
         # The rules of a service, copied from there.
-        echo "user php-service-template on #$hash resetchannels ~$CACHE_PREFIX:* -@all +@read +@write +hello" \
+        echo "user service on #$hash resetchannels ~cache:* -@all +@read +@write +hello" \
             "+auth +ping +echo +quit +reset +select +command +client|id +client|getname +client|setname" \
             "+client|setinfo +client|reply +client|no-touch +@transaction +@scripting -@admin -@dangerous" \
             "-scan -randomkey -dbsize -function -script|flush -script|kill +info"
@@ -39,7 +39,7 @@ fi
 {
     tls 26379
     echo "dir /tmp"
-    echo "user php-service-template on #$hash resetkeys resetchannels &+switch-master -@all +hello +auth" \
+    echo "user service on #$hash resetkeys resetchannels &+switch-master -@all +hello +auth" \
         "+ping +client|setname +client|setinfo +subscribe +unsubscribe +role" \
         "+sentinel|get-master-addr-by-name +sentinel|get-primary-addr-by-name +sentinel|sentinels" \
         "+sentinel|replicas +sentinel|slaves +sentinel|master +sentinel|masters +sentinel|primary" \

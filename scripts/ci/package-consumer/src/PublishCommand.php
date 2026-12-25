@@ -37,7 +37,7 @@ final class PublishCommand extends Command
         OutputInterface $output
     ): int {
         $event = new OutboundEvent(
-            'template.events.v1',
+            'messenger-kafka.events.v1',
             (string) $input->getArgument('key'),
             new EventEnvelope(
                 Uuid::v7()->toRfc4122(),

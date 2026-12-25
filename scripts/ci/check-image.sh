@@ -13,7 +13,7 @@ image="${1:?usage: check-image.sh <image> [commit]}"
 commit="${2:-}"
 container="image-check-$$"
 restricted=(--read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges)
-settings=(-e APP_SECRET=check -e DB_URL=postgresql://check@127.0.0.1:9/check -e DB_VERSION=16
+settings=(-e SERVICE_NAME=check -e APP_SECRET=check -e DB_URL=postgresql://check@127.0.0.1:9/check -e DB_VERSION=16
   -e KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9 -e KAFKA_CLIENT_ID=check
   -e KAFKA_REQUIRE_ENCRYPTION=false -e MESSENGER_TRANSPORT_DSN=kafka://default)
 trap 'docker rm --force "$container" > /dev/null 2>&1 || true' EXIT
@@ -82,6 +82,7 @@ for _ in $(seq 30); do
   sleep 1
 done
 [[ "$(request 8080/ping)" = pong ]] || { docker logs "$container" >&2; fail "/ping does not answer"; }
+[[ "$(request 8080/healthz)" = pong ]] || fail "/healthz does not answer"
 grep -q '^# TYPE frankenphp_' <<< "$(request 9090/metrics)" || fail "no metrics on 9090"
 grep -q '404' <<< "$(request 8080/metrics)" || fail "the public port serves /metrics"
 # No database: liveness is green and readiness is not.
@@ -95,9 +96,9 @@ grep -qi 'cache-control: no-store' <<< "$headers" || fail "a cache may store /ve
 # The application logs the page that a visitor came from.
 docker exec "$container" wget -q -O /dev/null --header 'Referer: https://a.example/?token=referer-check&mail=jane@example.com' \
   http://127.0.0.1:8080/api/missing > /dev/null 2>&1 || true
-# A GraphQL client sends what a person typed in these two.
+# What a person typed can be in any parameter.
 docker exec "$container" wget -q -O /dev/null \
-  'http://127.0.0.1:8080/api/graphql?query=%7Bjane@example.com%7D&variables=%7B%22mail%22:%22jane@example.com%22%7D' > /dev/null 2>&1 || true
+  'http://127.0.0.1:8080/api/graphql?query=%7Bjane@example.com%7D&variables=%7B%22mail%22:%22jane@example.com%22%7D&Email[]=jane@example.com' > /dev/null 2>&1 || true
 grep -q '"title"' <<< "$(request 8080/api/docs)" || fail "/api/docs does not answer"
 # A browser gets a page that needs the bundles of config/bundles.php.
 page="$(docker exec "$container" wget -q -O - --header 'Accept: text/html' http://127.0.0.1:8080/api/docs 2>&1 || true)"
@@ -113,10 +114,11 @@ if grep -E 'Failed to (save|open)|Read-only file system|Permission denied' <<< "
   fail "the application writes outside /tmp"
 fi
 if grep -E 'referer-check|jane(@|%40)example' <<< "$logs"; then fail "personal data is in the logs"; fi
+grep -q '/api/graphql?REDACTED"' <<< "$logs" || fail "the access log does not hide the query"
 if grep '"handled request"' <<< "$logs" | grep -v '"trace_id":"[0-9a-f]\{32\}"'; then
   fail "an access log line above has no trace_id"
 fi
-grep -q '"service":"php-service-template","env":"prod","trace_id":"[0-9a-f]\{32\}","span_id":"' <<< "$logs" ||
+grep -q '"service":"check","env":"prod","trace_id":"[0-9a-f]\{32\}","span_id":"' <<< "$logs" ||
   fail "a log line of the application does not say where it is from"
 echo "ok  the logs"
 

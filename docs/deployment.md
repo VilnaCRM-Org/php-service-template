@@ -24,7 +24,7 @@ the server on stdout, those of the application on stderr. An application line ha
 the `traceparent` header of the request or made new, and the answer carries it in `X-Trace-Id`. Tokens,
 passwords and addresses of people are removed, also from the messages of exceptions. A text is cleaned by
 patterns, which cannot know every form, so log no dump of a value that holds a secret. The server logs the
-path of a request as it is, so put no address of a person into a path.
+path of a request as it is and none of its query, so put no address of a person into a path.
 
 `make check-image` builds the image and checks all of this under the restrictions of the cluster.
 `make scan-image` fails on a critical vulnerability, or on a private key or another secret that Trivy rates high or critical.
@@ -74,7 +74,9 @@ What the chart expects in its namespace. It holds no value of any of them:
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
-`release.yaml` is written only by the release App. Its zeros mean that nothing is released.
+`release.yaml` is written only by the release App, and `service-ci.yml` refuses any other change of it. The
+template has none, because nothing of it is released; a service adds the placeholder once
+([Start a service](#start-a-service-from-the-template)).
 
 ### Secrets
 
@@ -196,10 +198,13 @@ merged.
        prod: false
    ```
 
-2. **Controller and Sealed Secrets.** The namespaces of the service in both, as 910 does. The add-on for
-   Sealed Secrets is still off.
+2. **Controller, Sealed Secrets and signatures.** The namespaces of the service in the first two and in
+   `platformBindings` of `platform/addons/admission-policies/values.yaml`, as 910 does, and its image in `services`
+   of `platform/addons/policy-controller/values.yaml`: a test there compares that list with the catalog. The
+   add-ons for Sealed Secrets and for signatures are still off.
 3. **Database.** The database and login that `database.name` names in the add-on `databases` (905), with the
-   sealed copy of the password for the namespace of the service. The namespace must have no route, and it
+   sealed copy of the password for the namespace of the service. The connection is encrypted, but the service
+   cannot check who answers (`sslmode=require`), because the platform publishes no authority of PostgreSQL yet. The namespace must have no route, and it
    has to be in the project of the add-on and in `ADDON_FOREIGN_OBJECTS` (PT015).
 4. **Kafka.** An owner of the names in `platform/addons/kafka/files/grants.yaml`, else `kafka-provision`
    refuses the whole declaration:
@@ -235,7 +240,8 @@ merged.
    way to read the released commit of a service that has no public host.
 10. **Tests of a release.** `deployed-verify.yml` (926) reads the released commit in the same way, and its
     runners reach only the hosts in `SITES`. Behind the gateway it needs a public path of the gateway to the
-    service, or a runner in the cluster.
+    service, or a runner in the cluster. After some green releases `DEPLOYED_VERIFY_REQUIRED` there names the
+    service; before that a promotion does not wait for the suites.
 
 ### Quota
 
@@ -269,13 +275,18 @@ The org workflows that use the declaration (S36.1, S37.3) come with
 [926](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/926). Until then the canary analysis is the
 only check on a deployed release. When 926 is merged:
 
-1. In `publish.yml`, move the pin of `service-publish.yml` (twice, also in `SIGNER_REF`) and add
+1. In `publish.yml`, move the pin of `service-publish.yml` (twice, also in `SIGNER_REF`) to a commit that
+   `platform/signing/workflow-commits.txt` there lists, else its signature is not accepted, and add
    `quality-target: quality` to its `with`. The org workflow then runs the target on the commit that it builds, and
-   the own job `quality` can go, together with the two lines of `check-verify.sh` that look for it.
+   the own job `quality` can go, together with the two lines of `check-verify.sh` that look for it. Then the variable
+   `QUALITY_TARGET_REQUIRED` of the service can be `true`.
 2. Copy `docs/examples/deployed-verify.yml` from there to `.github/workflows/deployed-verify.yml` with the
    commit of the merge, `suites: '["test-deployed-openapi", "test-deployed-load"]'` and
    `reports: tests/Load/results`. It needs no `deployed-verify-setup`, because the suites need only Docker.
 3. The owner sets the variable `DEPLOYED_VERIFY_ENABLED` when the service has an address (To do, 10).
+
+The chart does not set `contentSmoke` of 926, which looks for a text on the pages of the synthetic load. The load
+here asks `/healthz/ready`, which answers without a body, so a service sets it when it has a page of its own.
 
 ## Other files in `deploy/`
 
@@ -289,13 +300,22 @@ only check on a deployed release. When 926 is merged:
 
 ## Start a service from the template
 
-1. Replace `php-service-template` and `php_service_template` in `deploy/`, `config/packages/` and
+1. Replace `php-service-template` and `php_service_template` in `deploy/`, `config/packages/`, `config/services.yaml`,
    `docker-compose*.yml` and `.env` with the name of the repository; the chart must have that name too.
 2. Name the topic prefix and the topics in `deploy/kafka/*.yaml` and `config/packages/messenger.yaml`.
 3. Set the database name, `CACHE_PREFIX` and the host names of the route in `deploy/chart/values*.yaml`.
-4. Run `make check-deploy` and `make test-chart`. `scripts/ci/check-generated-service.sh` does these four steps in CI
+4. Add `deploy/chart/release.yaml` with exactly these lines and the name of the repository. `service-ci.yml`
+   admits the file once in this form, and the first release needs it:
+
+   ```yaml
+   # Written only by release-pr.yml of bootstrap-infrastructure. Do not edit.
+   schemaVersion: 1
+   service: <service>
+   ```
+
+5. Run `make check-deploy` and `make test-chart`. `scripts/ci/check-generated-service.sh` does these five steps in CI
    and shows them as commands.
-5. The owner registers the service in the catalog of bootstrap-infrastructure, seals the Secrets, adds
+6. The owner registers the service in the catalog of bootstrap-infrastructure, seals the Secrets, adds
    the cosign key to the environment `publish` and sets `SERVICE_PUBLISH_ENABLED`.
 
 `.templatesyncignore` lists the files that a template sync leaves to the service.

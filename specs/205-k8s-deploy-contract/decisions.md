@@ -20,6 +20,8 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | S13.7: `deployed-verify` runs after a deploy | The declaration, its check and the suites, which CI runs against the local stack | The org workflow is in the draft 926 (S37.3), and a workflow can only be pinned to a merged commit |
 | ADR-T9: Valkey in Compose | Only for `make platform-tests`, with TLS, logins and Sentinel | A local cache in files is enough; Valkey is optional (`cache.secret`) |
 | PT-FR-20: Valkey standalone | Also through Sentinel, with a private authority | The platform runs it so in prod (902) |
+| FR-45: the template ships a placeholder `release.yaml` | None; the service adds it with its own name | `service-ci.yml` refuses every later change of the file by a person, so a renamed one could never be merged |
+| T13.7.2: values for a smoke Job | None | `contentSmoke` (926) needs a page with a text, and the template has none |
 | PT-FR-15: kubeconform in CI | The admission rules of the platform, in `make test-chart` | The website; they check more than the shape |
 | T24.4.3: a CI run with a broken arm64 `rdkafka` | Tried on amd64, by hand: `check-image.sh` fails with "PHP lacks rdkafka" | The arm64 job runs the same script. A pull request only to turn CI red is still to do |
 | PT-FR-17: a failed smoke test pushes nothing | The smoke test runs on the pushed digest | The website. A digest that failed is never released |

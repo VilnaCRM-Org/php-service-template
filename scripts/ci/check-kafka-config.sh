@@ -18,7 +18,7 @@ fail() {
 
 # In the YAML files, in PHP configuration and in the query of a DSN.
 # A file that a service does not have is no reason to fail, so the output counts and not the status.
-found="$(grep -rnsE "auto_setup['\"]?[[:space:]]*(:|=>|=)[[:space:]]*['\"]?(true|1|yes|on|%env)" \
+found="$(grep -rnsiE "auto_setup['\"]?[[:space:]]*(:|=>|=)[[:space:]]*['\"]?(true|1|yes|on|%env)" \
   config .env .env.test deploy docker-compose*.yml || true)"
 if [[ -n "$found" ]]; then
   echo "$found" >&2

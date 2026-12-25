@@ -12,7 +12,7 @@ use Symfony\Component\Cache\Exception\InvalidArgumentException;
 /** Valkey here has TLS, logins and the rights that a service gets. */
 final class PlatformCacheTest extends TestCase
 {
-    private const USER = 'php-service-template';
+    private const USER = 'service';
     private const CA = '/platform/ca.crt';
 
     /**
@@ -53,7 +53,7 @@ final class PlatformCacheTest extends TestCase
         $adapter->save($adapter->getItem($name)->set('kept'));
 
         $left = $this->connection($address, self::CA)
-            ->ttl('template:space:' . $name);
+            ->ttl('cache:space:' . $name);
 
         $this->assertGreaterThan(86000, $left);
         $this->assertLessThanOrEqual(86400, $left);
@@ -123,7 +123,7 @@ final class PlatformCacheTest extends TestCase
         string $address,
         string $caFile = self::CA
     ): CacheAdapterFactory {
-        return new CacheAdapterFactory($address, '/', 'template', $caFile);
+        return new CacheAdapterFactory($address, '/', 'cache', $caFile);
     }
 
     /** The connection of the factory: a pool would not say why it misses. */

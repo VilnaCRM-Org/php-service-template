@@ -183,8 +183,9 @@ check-package: ## Check that packages/messenger-kafka can be released under the 
 check-package-install: ## Install packages/messenger-kafka into a throwaway project and send events with it
 	DOCKER_COMPOSE="$(DOCKER_COMPOSE)" ./scripts/ci/check-package-install.sh
 
-check-deploy: ## Check the deploy files: thin chart, migrations, Kafka topics, verify declaration, no AWS
+check-deploy: ## Check the deploy files: thin chart, release, migrations, Kafka topics, verify declaration, no AWS
 	./scripts/ci/check-chart-thin.sh
+	./scripts/ci/check-release.sh
 	./scripts/ci/check-migrations.sh $(base_ref)
 	./scripts/ci/check-kafka-config.sh
 	./scripts/ci/check-verify.sh
@@ -241,11 +242,12 @@ test-deployed-openapi: ## Check that a deployed release answers as its OpenAPI s
 	$(call TEST_DEPLOYED_OPENAPI)
 
 test-deployed-openapi-prod-safe: ## The same with GET requests only
-	$(call TEST_DEPLOYED_OPENAPI,--include-method GET)
+	$(call TEST_DEPLOYED_OPENAPI,--include-method GET,--config-file /tests/schemathesis-get-only.toml)
 
 define TEST_DEPLOYED_OPENAPI
 	$(CHECK_SITE_URL)
-	$(DOCKER) run --rm --network=host -v $(CURDIR)/.github/openapi-spec:/data:ro $(SCHEMATHESIS_IMAGE) run --checks all \
+	$(DOCKER) run --rm --network=host -v $(CURDIR)/.github/openapi-spec:/data:ro \
+		-v $(CURDIR)/tests/Deployed:/tests:ro $(SCHEMATHESIS_IMAGE) $(2) run --checks all \
 		/data/spec.yaml --url "$$SITE_URL" --phases=examples,coverage $(1)
 endef
 

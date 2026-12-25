@@ -9,8 +9,8 @@ framework:
       events:
         dsn: kafka://default
         options:
-          topic: template.events.v1
-          topic_prefix: template
+          topic: messenger-kafka.events.v1
+          topic_prefix: messenger-kafka
           consumer_group: '%env(CONSUMER_GROUP)%'
         retry_strategy:
           max_retries: 0

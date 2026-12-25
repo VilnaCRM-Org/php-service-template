@@ -104,8 +104,6 @@ services:
     profiles: ['platform-tests']
     command: ['/bin/sh', '/etc/vilnacrm/platform/valkey.sh', valkey]
     depends_on: *platform-secrets
-    environment: &valkey-environment
-      CACHE_PREFIX: template
     volumes: &valkey-volumes
       - platform:/platform:ro
       - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
@@ -122,7 +120,6 @@ services:
     depends_on:
       platform-valkey:
         condition: service_healthy
-    environment: *valkey-environment
     volumes: *valkey-volumes
     healthcheck:
       <<: *valkey-health

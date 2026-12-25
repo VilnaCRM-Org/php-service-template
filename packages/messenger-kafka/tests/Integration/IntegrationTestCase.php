@@ -89,7 +89,7 @@ abstract class IntegrationTestCase extends TestCase
     protected static function event(
         string $key,
         string $type = 'thing.changed',
-        string $topic = 'template.events.v1'
+        string $topic = 'messenger-kafka.events.v1'
     ): OutboundEvent {
         return new OutboundEvent($topic, $key, new EventEnvelope(
             Uuid::v7()->toRfc4122(),

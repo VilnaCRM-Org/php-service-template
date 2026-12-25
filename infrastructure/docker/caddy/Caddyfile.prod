@@ -24,20 +24,8 @@
             fields {
                 request>headers>Referer delete
                 request>headers>X-Api-Key delete
-                request>uri query {
-                    replace token REDACTED
-                    replace access_token REDACTED
-                    replace refresh_token REDACTED
-                    replace code REDACTED
-                    replace password REDACTED
-                    replace secret REDACTED
-                    replace api_key REDACTED
-                    replace phone REDACTED
-                    replace query REDACTED
-                    replace variables REDACTED
-                    replace username REDACTED
-                    replace email REDACTED
-                }
+                # A service adds parameters with any name, so no value of the query is logged.
+                request>uri regexp \?.* ?REDACTED
             }
         }
     }

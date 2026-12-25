@@ -5,6 +5,9 @@ on:
     branches:
       - main
 
+# The steps use the token of the App.
+permissions: {}
+
 jobs:
   build:
     runs-on: ubuntu-latest

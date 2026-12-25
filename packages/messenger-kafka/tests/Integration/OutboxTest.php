@@ -121,8 +121,8 @@ final class OutboxTest extends IntegrationTestCase
     public function testRowsOfAMissingTopicDoNotHoldBackOthers(): void
     {
         $this->store(
-            self::event('a', topic: 'template.missing.v1'),
-            self::event('b', topic: 'template.missing.v1'),
+            self::event('a', topic: 'messenger-kafka.missing.v1'),
+            self::event('b', topic: 'messenger-kafka.missing.v1'),
             self::event('c')
         );
         $noTopic = new RecordRefused('no topic', RD_KAFKA_RESP_ERR__UNKNOWN_TOPIC);
@@ -156,7 +156,7 @@ final class OutboxTest extends IntegrationTestCase
     public function testThousandsOfRowsOfAMissingTopicDoNotHoldBackOthers(): void
     {
         $missing = array_map(
-            static fn (int $number): OutboundEvent => self::event('m' . $number, topic: 'template.missing.v1'),
+            static fn (int $number): OutboundEvent => self::event('m' . $number, topic: 'messenger-kafka.missing.v1'),
             range(1, 3000)
         );
         $this->store(...$missing);

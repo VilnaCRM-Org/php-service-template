@@ -46,7 +46,7 @@ use VilnaCRM\MessengerKafka\Transport\KafkaTransportFactory;
 
 final class KafkaTest extends IntegrationTestCase
 {
-    private const TOPIC = 'template.events.v1';
+    private const TOPIC = 'messenger-kafka.events.v1';
     private const SECONDS = 30;
 
     /** @var list<string> */
@@ -150,13 +150,13 @@ final class KafkaTest extends IntegrationTestCase
 
     public function testAMissingTopicIsRefusedAndAnUnreachableBrokerIsNot(): void
     {
-        $missing = new OutgoingRecord('template.missing.v1', 'k', 'x');
+        $missing = new OutgoingRecord('messenger-kafka.missing.v1', 'k', 'x');
 
         try {
             $this->publisher()->publish($missing);
             self::fail('The topic must not be created.');
         } catch (RecordRefused $exception) {
-            self::assertStringContainsString('template.missing.v1', $exception->getMessage());
+            self::assertStringContainsString('messenger-kafka.missing.v1', $exception->getMessage());
             self::assertTrue($exception->concernsTopic());
         }
 

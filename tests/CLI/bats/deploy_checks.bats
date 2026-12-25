@@ -38,7 +38,7 @@ migration() {
 }
 
 @test "the repository passes every deploy check" {
-  for check in check-chart-thin check-migrations check-kafka-config check-verify check-no-aws; do
+  for check in check-chart-thin check-release check-migrations check-kafka-config check-verify check-no-aws; do
     run "$checks/$check.sh"
     assert_success
   done
@@ -110,6 +110,13 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
 
 @test "a transport that creates its topics fails" {
   sed -i 's/          topic_prefix: template/&\n          auto_setup: true/' "$PROJECT_ROOT/config/packages/messenger.yaml"
+  run "$checks/check-kafka-config.sh"
+  assert_failure
+  assert_output --partial 'auto_setup is on'
+}
+
+@test "auto_setup in capitals fails" {
+  sed -i 's/          topic_prefix: template/&\n          auto_setup: True/' "$PROJECT_ROOT/config/packages/messenger.yaml"
   run "$checks/check-kafka-config.sh"
   assert_failure
   assert_output --partial 'auto_setup is on'
@@ -199,8 +206,60 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
   done
 }
 
+@test "release.yaml is the placeholder of the service or a release" {
+  file="$PROJECT_ROOT/deploy/chart/release.yaml"
+  printf '%s\n' '# Written only by release-pr.yml of bootstrap-infrastructure. Do not edit.' \
+    'schemaVersion: 1' 'service: php-service-template' > "$file"
+  run "$checks/check-release.sh"
+  assert_success
+
+  digest="sha256:$(printf 'a%.0s' {1..64})"
+  printf '%s\n' "source-sha: \"$(printf 'b%.0s' {1..40})\"" image: "  digest: $digest" chart: '  version: "1.2.3"' \
+    "  digest: $digest" >> "$file"
+  run "$checks/check-release.sh"
+  assert_success
+
+  echo '# a comment' >> "$file"
+  run "$checks/check-release.sh"
+  assert_failure
+  assert_output --partial 'neither the placeholder'
+
+  printf 'schemaVersion: 1\nservice: another\n' > "$file"
+  run "$checks/check-release.sh"
+  assert_failure
+}
+
+@test "the prod-safe suite sends only GET" {
+  python3 -u - > "$PROJECT_ROOT/requests" 3>&- << 'PYTHON' &
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def answer(self):
+        print(self.command)
+        self.send_response(204)
+        self.end_headers()
+
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = do_TRACE = do_QUERY = answer
+
+
+server = HTTPServer(("127.0.0.1", 0), Handler)
+print("port", server.server_port)
+server.serve_forever()
+PYTHON
+  server=$!
+  for _ in $(seq 50); do [ -s "$PROJECT_ROOT/requests" ] || sleep 0.1; done
+  SITE_URL="http://127.0.0.1:$(sed -n 's/^port //p' "$PROJECT_ROOT/requests")" \
+    run make -C "$repository" test-deployed-openapi-prod-safe
+  kill "$server"
+  assert_success
+  run sh -c "sed 1d '$PROJECT_ROOT/requests' | sort -u"
+  assert_output GET
+}
+
 @test "code for AWS fails" {
-  for line in 'use Aws\Sqs\SqsClient;' 'AWS_REGION' 'localstack' 'amazonaws.com' 'ecr' 'EMF'; do
+  for line in 'use Aws\Sqs\SqsClient;' 'AWS_REGION' 'localstack' 'amazonaws.com' 'ecr' 'EMF' \
+    'final class SystemEmfTimestampProvider {}'; do
     printf '<?php\n// %s\n' "$line" > "$PROJECT_ROOT/src/Shared/Aws.php"
     run "$checks/check-no-aws.sh"
     assert_failure

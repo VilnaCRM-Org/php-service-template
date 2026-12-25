@@ -22,8 +22,17 @@ grep -rlE 'php[-_]service[-_]template' deploy config/packages config/services.ya
 sed -i "s/\btemplate\./$context./g" deploy/kafka/*.yaml config/packages/messenger.yaml
 sed -i "s/topic_prefix: template$/topic_prefix: $context/" config/packages/messenger.yaml
 sed -i -E "s/(CACHE_PREFIX: |  name: )template$/\1$context/; s/pg-role-template/pg-role-$context/" deploy/chart/values*.yaml
+printf '%s\n' '# Written only by release-pr.yml of bootstrap-infrastructure. Do not edit.' \
+  'schemaVersion: 1' "service: $name" > deploy/chart/release.yaml
 ! grep -rnE 'php[-_]service[-_]template|\btemplate\.events' deploy config/packages config/services.yaml || {
   echo "check-generated-service: the name of the template is left above" >&2
+  exit 1
+}
+
+# These run in the service too, so they must not know the name or the topics of the template.
+! grep -rnE 'php[-_]service[-_]template|\btemplate\.[a-z]+\.v[0-9]' tests/Platform packages/messenger-kafka/tests/Integration \
+  scripts/ci/package-consumer scripts/ci/check-image.sh infrastructure/docker || {
+  echo "check-generated-service: the tests above only pass in the template" >&2
   exit 1
 }
 

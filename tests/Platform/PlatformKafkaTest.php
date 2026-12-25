@@ -6,6 +6,7 @@ namespace App\Tests\Platform;
 
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Yaml\Yaml;
 use VilnaCRM\MessengerKafka\Exception\BrokerUnavailable;
 use VilnaCRM\MessengerKafka\Exception\RecordRefused;
 use VilnaCRM\MessengerKafka\Kafka\KafkaConfig;
@@ -17,10 +18,9 @@ use VilnaCRM\MessengerKafka\Kafka\RdKafkaPublisher;
 use VilnaCRM\MessengerKafka\Kafka\RdKafkaSourceFactory;
 use VilnaCRM\MessengerKafka\Kafka\SaslCredentials;
 
-/** Kafka here has TLS, logins and the rights of deploy/kafka/access.yaml. */
+/** Kafka here has TLS, logins and what deploy/kafka/*.yaml declare. */
 final class PlatformKafkaTest extends TestCase
 {
-    private const USER = 'php-service-template';
     private const SECONDS = 30;
 
     /**
@@ -31,7 +31,7 @@ final class PlatformKafkaTest extends TestCase
         $key = uniqid('key-', true);
         $this->publisher()->publish(new OutgoingRecord($topic, $key, '{}'));
 
-        $record = $this->poll(self::USER . uniqid('-', true), $topic, $key);
+        $record = $this->poll(self::user() . uniqid('-', true), $topic, $key);
 
         $this->assertSame($key, $record?->key);
         $this->assertSame('{}', $record->payload);
@@ -42,9 +42,9 @@ final class PlatformKafkaTest extends TestCase
      */
     public static function topics(): iterable
     {
-        yield 'events' => ['template.events.v1'];
-        yield 'retry' => ['template.events.v1.retry'];
-        yield 'dead letters' => ['template.events.v1.dlq'];
+        foreach (self::declared('topics') as $topic) {
+            yield $topic['name'] => [$topic['name']];
+        }
     }
 
     public function testTheHealthCheckNeedsNoMoreRights(): void
@@ -64,9 +64,10 @@ final class PlatformKafkaTest extends TestCase
 
     public function testTheGroupOfAnotherServiceIsRefused(): void
     {
+        $topic = self::declared('topics')[0]['name'];
         $this->expectException(BrokerUnavailable::class);
 
-        $this->poll('other-group', 'template.events.v1', 'no such key');
+        $this->poll('other-group', $topic, 'no such key');
     }
 
     /**
@@ -91,6 +92,21 @@ final class PlatformKafkaTest extends TestCase
         yield 'without the authority' => [self::config(null, '')];
     }
 
+    private static function user(): string
+    {
+        return self::declared('access', 'users')[0]['name'];
+    }
+
+    /**
+     * @return list<array{name: string}>
+     */
+    private static function declared(string $file, ?string $key = null): array
+    {
+        $path = dirname(__DIR__, 2) . sprintf('/deploy/kafka/%s.yaml', $file);
+
+        return Yaml::parseFile($path)[$key ?? $file];
+    }
+
     private static function config(
         ?string $password = null,
         string $caFile = '/platform/ca.crt'
@@ -101,7 +117,7 @@ final class PlatformKafkaTest extends TestCase
             'platform-kafka:9093',
             'platform-tests',
             'sasl_ssl',
-            new SaslCredentials('SCRAM-SHA-512', self::USER, $password),
+            new SaslCredentials('SCRAM-SHA-512', self::user(), $password),
             $caFile,
             requireEncryption: true
         );
