@@ -119,15 +119,16 @@ jobs:
         run: make setup-test-db
 
       - name: Unit and integration tests
+        id: coverage
         if: ${{ !cancelled() && steps.start.outcome == 'success' }}
         run: make tests-with-coverage
 
       - name: Copy the coverage
-        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
-        run: docker cp php-service-template-php-1:/coverage/coverage.xml /tmp
+        if: ${{ !cancelled() && steps.coverage.outcome == 'success' }}
+        run: docker cp php-service-template-php-1:/coverage/coverage.xml /tmp/coverage.xml
 
       - name: Upload the coverage to Codecov
-        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.coverage.outcome == 'success' }}
         uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -141,20 +142,21 @@ jobs:
         run: make setup-test-db
 
       - name: Coverage of all suites
+        id: coverage-all
         if: ${{ !cancelled() && steps.start.outcome == 'success' }}
         run: make coverage-xml
 
       - name: Copy the coverage of all suites
-        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
-        run: docker cp php-service-template-php-1:/srv/app/coverage/coverage.xml /tmp
+        if: ${{ !cancelled() && steps.coverage-all.outcome == 'success' }}
+        run: docker cp php-service-template-php-1:/srv/app/coverage/coverage.xml /tmp/coverage-all.xml
 
       - name: Upload the coverage of all suites to Codecov
-        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.coverage-all.outcome == 'success' }}
         uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: unittests
-          files: /tmp/coverage.xml
+          files: /tmp/coverage-all.xml
           name: codecov-umbrella
           fail_ci_if_error: true
           verbose: true
