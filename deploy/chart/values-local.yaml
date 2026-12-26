@@ -1,0 +1,28 @@
+# The local cluster (deploy/Tiltfile). It has no observability, so nothing measures a canary, and
+# nobody visits it. The Secrets are plain ones with the label `vilna.io/dev-secret`.
+database:
+  host: pg-pooler.databases.svc.cluster.local
+  migrationHost: pg-rw.databases.svc.cluster.local
+
+vilna-service:
+  replicas: 1
+  config:
+    SERVICE_ENV: dev
+    KAFKA_BOOTSTRAP_SERVERS: kafka.kafka.svc.cluster.local:9093
+  metrics:
+    serviceMonitor:
+      enabled: false
+  canary:
+    trafficRouting:
+      enabled: false
+    steps:
+      - setWeight: 100
+  analysis:
+    enabled: false
+  syntheticLoad:
+    enabled: false
+  prometheusRule:
+    enabled: false
+  httpRoute:
+    hostnames:
+      - php-service-template.localhost

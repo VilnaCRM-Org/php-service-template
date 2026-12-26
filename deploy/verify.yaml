@@ -1,0 +1,18 @@
+# How this service is tested before a publish and after a deploy (docs/deployment.md, "Verification").
+# scripts/ci/check-verify.sh checks it, also against the workflows that have to repeat it.
+schemaVersion: 1
+
+# The make target that must pass before an image is published.
+quality:
+  target: quality
+
+# What a deployed release must answer.
+smoke:
+  liveness: /ping
+  readiness: /healthz/ready
+
+# Make targets that test a deployed release at SITE_URL. Each needs a second target with the end
+# `-prod-safe`, which only reads: the org workflow `deployed-verify.yml` runs that one in prod.
+suites:
+  - test-deployed-openapi
+  - test-deployed-load

@@ -1,0 +1,124 @@
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope method __construct(string $id, string $type, DateTimeImmutable $occurredAt, array $data, ?string $userId (optional), ?string $projectId (optional)): none
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property ?string $projectId
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property ?string $userId
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property DateTimeImmutable $occurredAt
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property array $data
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property string $id
+class VilnaCRM\MessengerKafka\Envelope\EventEnvelope property string $type
+class VilnaCRM\MessengerKafka\Envelope\NotificationId
+class VilnaCRM\MessengerKafka\Envelope\NotificationId constant NAMESPACE = "b73ffec5-4b35-42d6-af14-8d81d3085689"
+class VilnaCRM\MessengerKafka\Envelope\NotificationId static method of(string $eventId, string $type): string
+class VilnaCRM\MessengerKafka\Event\InboundEvent
+class VilnaCRM\MessengerKafka\Event\InboundEvent method __construct(string $topic, string $key, VilnaCRM\MessengerKafka\Envelope\EventEnvelope $envelope): none
+class VilnaCRM\MessengerKafka\Event\InboundEvent property VilnaCRM\MessengerKafka\Envelope\EventEnvelope $envelope
+class VilnaCRM\MessengerKafka\Event\InboundEvent property string $key
+class VilnaCRM\MessengerKafka\Event\InboundEvent property string $topic
+class VilnaCRM\MessengerKafka\Event\OutboundEvent
+class VilnaCRM\MessengerKafka\Event\OutboundEvent method __construct(string $topic, string $key, VilnaCRM\MessengerKafka\Envelope\EventEnvelope $envelope): none
+class VilnaCRM\MessengerKafka\Event\OutboundEvent property VilnaCRM\MessengerKafka\Envelope\EventEnvelope $envelope
+class VilnaCRM\MessengerKafka\Event\OutboundEvent property string $key
+class VilnaCRM\MessengerKafka\Event\OutboundEvent property string $topic
+class VilnaCRM\MessengerKafka\Exception\BrokerUnavailable
+class VilnaCRM\MessengerKafka\Exception\BrokerUnavailable is Stringable
+class VilnaCRM\MessengerKafka\Exception\BrokerUnavailable is Symfony\Component\Messenger\Exception\ExceptionInterface
+class VilnaCRM\MessengerKafka\Exception\BrokerUnavailable is Symfony\Component\Messenger\Exception\TransportException
+class VilnaCRM\MessengerKafka\Exception\BrokerUnavailable is Throwable
+class VilnaCRM\MessengerKafka\Exception\BrokerUnavailable static method because(Exception $exception): self
+class VilnaCRM\MessengerKafka\Exception\DatabaseUnavailable
+class VilnaCRM\MessengerKafka\Exception\DatabaseUnavailable is RuntimeException
+class VilnaCRM\MessengerKafka\Exception\DatabaseUnavailable is Stringable
+class VilnaCRM\MessengerKafka\Exception\DatabaseUnavailable is Throwable
+class VilnaCRM\MessengerKafka\Exception\InvalidConfiguration
+class VilnaCRM\MessengerKafka\Exception\InvalidConfiguration is InvalidArgumentException
+class VilnaCRM\MessengerKafka\Exception\InvalidConfiguration is Stringable
+class VilnaCRM\MessengerKafka\Exception\InvalidConfiguration is Throwable
+class VilnaCRM\MessengerKafka\Exception\InvalidConfiguration static method unless(bool $condition, string $message): void
+class VilnaCRM\MessengerKafka\Exception\InvalidEnvelope
+class VilnaCRM\MessengerKafka\Exception\InvalidEnvelope is InvalidArgumentException
+class VilnaCRM\MessengerKafka\Exception\InvalidEnvelope is Stringable
+class VilnaCRM\MessengerKafka\Exception\InvalidEnvelope is Throwable
+class VilnaCRM\MessengerKafka\Exception\InvalidEnvelope static method unless(bool $condition, string $message): void
+class VilnaCRM\MessengerKafka\Exception\OutboxOutsideTransaction
+class VilnaCRM\MessengerKafka\Exception\OutboxOutsideTransaction is LogicException
+class VilnaCRM\MessengerKafka\Exception\OutboxOutsideTransaction is Stringable
+class VilnaCRM\MessengerKafka\Exception\OutboxOutsideTransaction is Throwable
+class VilnaCRM\MessengerKafka\Exception\OutboxOutsideTransaction method __construct(): none
+class VilnaCRM\MessengerKafka\Exception\RecordRefused
+class VilnaCRM\MessengerKafka\Exception\RecordRefused is Stringable
+class VilnaCRM\MessengerKafka\Exception\RecordRefused is Symfony\Component\Messenger\Exception\ExceptionInterface
+class VilnaCRM\MessengerKafka\Exception\RecordRefused is Symfony\Component\Messenger\Exception\TransportException
+class VilnaCRM\MessengerKafka\Exception\RecordRefused is Throwable
+class VilnaCRM\MessengerKafka\Exception\RecordRefused method concernsTopic(): bool
+class VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware
+class VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware is Symfony\Component\Messenger\Middleware\MiddlewareInterface
+class VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware method handle(Symfony\Component\Messenger\Envelope $envelope, Symfony\Component\Messenger\Middleware\StackInterface $stack): Symfony\Component\Messenger\Envelope
+class VilnaCRM\MessengerKafka\Outbox\OutboxWriter
+class VilnaCRM\MessengerKafka\Outbox\OutboxWriter method store(VilnaCRM\MessengerKafka\Event\OutboundEvent ...$events): void
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle is Symfony\Component\Config\Definition\ConfigurableInterface
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle is Symfony\Component\DependencyInjection\Extension\ConfigurableExtensionInterface
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle is Symfony\Component\HttpKernel\Bundle\AbstractBundle
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle is Symfony\Component\HttpKernel\Bundle\BundleInterface
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle method configure(Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator $definition): void
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle method getPath(): string
+class VilnaCRM\MessengerKafka\VilnaCrmMessengerKafkaBundle method loadExtension(array $config, Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator $container, Symfony\Component\DependencyInjection\ContainerBuilder $builder): void
+command messenger-kafka:outbox:relay
+command messenger-kafka:outbox:relay option --once defaults to false
+command messenger-kafka:purge
+command messenger-kafka:purge option --days defaults to "7"
+configuration vilnacrm_messenger_kafka.client.bootstrap_servers is required
+configuration vilnacrm_messenger_kafka.client.ca_file defaults to ""
+configuration vilnacrm_messenger_kafka.client.client_id is required
+configuration vilnacrm_messenger_kafka.client.delivery_timeout_ms defaults to 5000
+configuration vilnacrm_messenger_kafka.client.require_encryption defaults to true
+configuration vilnacrm_messenger_kafka.client.sasl_mechanism defaults to "SCRAM-SHA-512"
+configuration vilnacrm_messenger_kafka.client.sasl_password defaults to ""
+configuration vilnacrm_messenger_kafka.client.sasl_username defaults to ""
+configuration vilnacrm_messenger_kafka.client.security_protocol defaults to "plaintext"
+configuration vilnacrm_messenger_kafka.metrics.heartbeat_file defaults to ""
+configuration vilnacrm_messenger_kafka.metrics.prefix is required
+configuration vilnacrm_messenger_kafka.metrics.snapshot_file defaults to ""
+configuration vilnacrm_messenger_kafka.outbox.batch_size defaults to 100
+configuration vilnacrm_messenger_kafka.outbox.lease_ms defaults to 30000
+configuration vilnacrm_messenger_kafka.outbox.poll_interval_ms defaults to 500
+envelope {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["id","type","occurredAt","data"],"properties":{"id":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[57][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},"type":{"type":"string","maxLength":128,"pattern":"^[a-z][a-z0-9]*([._-][a-z0-9]+)*$"},"occurredAt":{"type":"string","pattern":"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]{1,9})?Z$"},"data":{"type":"object","propertyNames":{"not":{"pattern":"^([Ee]mail|[Pp]assword|[Tt]oken|[Ss]ecret)$"}}},"userId":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},"projectId":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"}}}
+interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface
+interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface method handle(VilnaCRM\MessengerKafka\Event\InboundEvent $event): void
+interface VilnaCRM\MessengerKafka\Event\InboundEventHandlerInterface static method eventTypes(): array
+interface VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface
+interface VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface method check(): void
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method alive(): void
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method consumed(string $topic): void
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method failed(string $topic): void
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method outboxBacklog(int $pending, float $oldestAge): void
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method outboxPublishFailed(string $reason, int $count (optional)): void
+interface VilnaCRM\MessengerKafka\Observability\MetricsInterface method polled(): void
+metric <prefix>_consumer_last_poll_timestamp_seconds
+metric <prefix>_consumer_last_processed_timestamp_seconds
+metric <prefix>_consumer_messages_consumed_total
+metric <prefix>_consumer_messages_failed_total
+metric <prefix>_outbox_oldest_age_seconds
+metric <prefix>_outbox_pending
+metric <prefix>_outbox_publish_failures_total
+table ALTER TABLE outbox_messages SET ( fillfactor = 85, autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 5000, autovacuum_vacuum_insert_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 5000 )
+table ALTER TABLE processed_messages SET ( autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 5000 )
+table CREATE INDEX outbox_messages_pending_idx ON outbox_messages (position) WHERE published_at IS NULL
+table CREATE INDEX outbox_messages_pending_key_idx ON outbox_messages (record_key, position) WHERE published_at IS NULL
+table CREATE INDEX outbox_messages_published_at_idx ON outbox_messages (published_at) WHERE published_at IS NOT NULL
+table CREATE INDEX processed_messages_processed_at_idx ON processed_messages (processed_at)
+table CREATE TABLE kafka_dead_letters ( source_topic TEXT NOT NULL, source_partition INTEGER NOT NULL, source_offset BIGINT NOT NULL, original_topic TEXT NOT NULL, record_key TEXT, event_id TEXT, event_type TEXT, payload TEXT NOT NULL, attempts INTEGER NOT NULL, error_class TEXT NOT NULL, error_message TEXT NOT NULL, failed_at TIMESTAMPTZ NOT NULL, CONSTRAINT kafka_dead_letters_pkey PRIMARY KEY (source_topic, source_partition, source_offset) )
+table CREATE TABLE outbox_messages ( position BIGINT GENERATED ALWAYS AS IDENTITY, id UUID NOT NULL, topic TEXT NOT NULL, record_key TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL, published_at TIMESTAMPTZ, claim_token UUID, claimed_until TIMESTAMPTZ, attempts INTEGER NOT NULL DEFAULT 0, CONSTRAINT outbox_messages_pkey PRIMARY KEY (position), CONSTRAINT outbox_messages_delivery_key UNIQUE (id, event_type) )
+table CREATE TABLE processed_messages ( consumer TEXT NOT NULL, event_id UUID NOT NULL, event_type TEXT NOT NULL, processed_at TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT processed_messages_pkey PRIMARY KEY (consumer, event_id, event_type) )
+transport option auto_setup defaults to false
+transport option best_effort_topics defaults to []
+transport option consumer_group defaults to ""
+transport option dead_letter defaults to "topic"
+transport option max_attempts defaults to 3
+transport option poll_timeout_ms defaults to 500
+transport option retry_delay_ms defaults to 60000
+transport option retry_topic defaults to ""
+transport option topic defaults to ""
+transport option topic_prefix defaults to ""
+transport option transport_name defaults to ""

@@ -6,6 +6,12 @@ doctrine:
     # IMPORTANT: You MUST configure your server version,
     # either here or in the DATABASE_URL env var (see .env file)
     #server_version: '15'
+    # PgBouncer in transaction mode gives the next statement another connection, which does not know
+    # a statement prepared before.
+    options:
+      !php/const PDO::PGSQL_ATTR_DISABLE_PREPARES: true
+    # These tables belong to vilnacrm/messenger-kafka and have no entity.
+    schema_filter: '~^(?!outbox_messages|processed_messages|kafka_dead_letters)~'
   orm:
     auto_generate_proxy_classes: true
     naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware

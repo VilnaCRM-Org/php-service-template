@@ -1,0 +1,112 @@
+suite: refused values
+templates: [templates/all.yaml]
+values: [../values-prod.yaml]
+set:
+  vilna-service.image.digest: sha256:abababababababababababababababababababababababababababababababab
+release: { name: php-service-template, namespace: php-service-template }
+tests:
+  - it: refuses an unreleased chart, which has no image digest
+    set: { vilna-service.image.digest: null }
+    asserts:
+      - failedTemplate: { errorPattern: digest }
+
+  - it: refuses a credential in the ConfigMap
+    set: { vilna-service.config.KAFKA_SASL_PASSWORD: x }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_SASL_PASSWORD }
+
+  - it: refuses any other name of a credential in the ConfigMap
+    set: { vilna-service.config.STRIPE_API_KEY: x }
+    asserts:
+      - failedTemplate: { errorPattern: STRIPE_API_KEY }
+
+  - it: refuses JWT_PASSPHRASE in the ConfigMap
+    set: { vilna-service.config.JWT_PASSPHRASE: x }
+    asserts:
+      - failedTemplate: { errorPattern: JWT_PASSPHRASE }
+
+  - it: refuses DB_PASS in the ConfigMap
+    set: { vilna-service.config.DB_PASS: x }
+    asserts:
+      - failedTemplate: { errorPattern: DB_PASS }
+
+  - it: refuses SMTP_PWD in the ConfigMap
+    set: { vilna-service.config.SMTP_PWD: x }
+    asserts:
+      - failedTemplate: { errorPattern: SMTP_PWD }
+
+  - it: refuses REDIS_AUTH in the ConfigMap
+    set: { vilna-service.config.REDIS_AUTH: x }
+    asserts:
+      - failedTemplate: { errorPattern: REDIS_AUTH }
+
+  - it: refuses REDIS_URL_1 in the ConfigMap
+    set: { vilna-service.config.REDIS_URL_1: x }
+    asserts:
+      - failedTemplate: { errorPattern: REDIS_URL_1 }
+
+  - it: refuses database_password in the ConfigMap
+    set: { vilna-service.config.database_password: x }
+    asserts:
+      - failedTemplate: { errorPattern: database_password }
+
+  - it: refuses DATABASE_URI in the ConfigMap
+    set: { vilna-service.config.DATABASE_URI: x }
+    asserts:
+      - failedTemplate: { errorPattern: DATABASE_URI }
+
+  - it: refuses HMAC_PEPPER in the ConfigMap
+    set: { vilna-service.config.HMAC_PEPPER: x }
+    asserts:
+      - failedTemplate: { errorPattern: HMAC_PEPPER }
+
+  - it: refuses an address with a password whatever its name
+    set: { vilna-service.config.UPSTREAM: 'https://a:b@c/d' }
+    asserts:
+      - failedTemplate: { errorPattern: UPSTREAM }
+
+  - it: refuses an address that can hold a password in the ConfigMap
+    set: { vilna-service.config.MAILER_DSN: 'smtp://a:b@c' }
+    asserts:
+      - failedTemplate: { errorPattern: MAILER_DSN }
+
+  - it: refuses a cache that no pod can reach
+    set: { cache.secret: valkey }
+    asserts:
+      - failedTemplate: { errorPattern: egress.classes }
+
+  - it: refuses a prefix that the platform refuses as a pattern of keys
+    set: { vilna-service.config.CACHE_PREFIX: php-service-template }
+    asserts:
+      - failedTemplate: { errorPattern: CACHE_PREFIX }
+
+  - it: refuses the address of the database in the ConfigMap
+    set: { vilna-service.config.DB_URL: 'postgresql://a:b@c/d' }
+    asserts:
+      - failedTemplate: { errorPattern: DB_URL }
+
+  - it: refuses Kafka without TLS
+    set: { vilna-service.config.KAFKA_SECURITY_PROTOCOL: sasl_plaintext }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_SECURITY_PROTOCOL }
+
+  - it: refuses the switch that allows Kafka without TLS
+    set: { vilna-service.config.KAFKA_REQUIRE_ENCRYPTION: 'false' }
+    asserts:
+      - failedTemplate: { errorPattern: KAFKA_REQUIRE_ENCRYPTION }
+
+  - it: refuses a migration through the pooler
+    set: { database.migrationHost: pg-pooler.databases.svc.cluster.local }
+    asserts:
+      - failedTemplate: { errorPattern: migrationHost }
+
+  - it: refuses a mark that is deleted before the last redelivery
+    set: { purge.keepDays: 1 }
+    asserts:
+      - failedTemplate: { errorPattern: keepDays }
+
+  - it: refuses a canary that nobody measures
+    set:
+      vilna-service.canary.steps: [{ setWeight: 50 }, { pause: { duration: 5m } }]
+    asserts:
+      - failedTemplate: { errorPattern: promoted unmeasured }

@@ -1,0 +1,37 @@
+framework:
+  secret: consumer
+  messenger:
+    buses:
+      messenger.bus.default:
+        middleware:
+          - VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware
+    transports:
+      events:
+        dsn: kafka://default
+        options:
+          topic: messenger-kafka.events.v1
+          topic_prefix: messenger-kafka
+          consumer_group: '%env(CONSUMER_GROUP)%'
+        retry_strategy:
+          max_retries: 0
+
+doctrine:
+  dbal:
+    url: '%env(CONSUMER_DB_URL)%'
+
+vilnacrm_messenger_kafka:
+  client:
+    bootstrap_servers: kafka:9092
+    client_id: consumer
+    # The Kafka of the development stack; `make platform-tests` has one with TLS.
+    require_encryption: false
+  metrics:
+    prefix: consumer
+
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+  Consumer\:
+    resource: ../src/
+    exclude: ../src/Kernel.php

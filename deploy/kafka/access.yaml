@@ -1,0 +1,8 @@
+# The user of this service in Kafka and its rights, with the keys that the library chart gets with
+# bootstrap-infrastructure 902 (`vilna-service.kafka`; docs/deployment.md, "To do in bootstrap-infrastructure").
+# `make platform-tests` runs the transport with exactly these rights.
+users:
+  - {name: php-service-template, producerByteRate: 10485760, consumerByteRate: 10485760}
+acls:
+  - {user: php-service-template, type: topic, name: template., pattern: prefixed, operations: [Read, Write, Describe]}
+  - {user: php-service-template, type: group, name: php-service-template, pattern: prefixed, operations: [Read]}

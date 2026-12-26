@@ -1,0 +1,23 @@
+# Only the release App may change deploy/chart/release.yaml, and only by one signed release (S13.4).
+# The rules and their code are in bootstrap-infrastructure (docs/service-release.md).
+#
+# `pull_request_target` takes this file from `main`, so a pull request cannot change the check that
+# judges it. That is safe here because the called job reads the pull request through the API only:
+# it checks out nothing of it, runs none of its code, and gets read rights and no secret. Never add
+# a job that checks out the pull request to this file.
+name: service-ci
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  release:
+    # A called workflow cannot exceed the permissions of its caller.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-ci.yml@39155cc08fe2907624a978597ceff3ed65ebf4a8 # v0.53.0

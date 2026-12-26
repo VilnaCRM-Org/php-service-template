@@ -1,0 +1,83 @@
+# The server of the production image. The edge or the API gateway terminates TLS, so this is plain
+# HTTP on 8080, with the metrics on a port of their own.
+{
+    admin off
+    auto_https off
+    persist_config off
+    storage file_system /tmp/caddy
+    # Shorter than terminationGracePeriodSeconds minus the preStop delay of the chart.
+    grace_period 20s
+    metrics
+    frankenphp
+    log {
+        output stdout
+        format json
+    }
+}
+
+(access_log) {
+    log {
+        output stdout
+        # Caddy itself redacts Authorization, Cookie, Set-Cookie and Proxy-Authorization.
+        format filter {
+            wrap json
+            fields {
+                request>headers>Referer delete
+                request>headers>X-Api-Key delete
+                # A service adds parameters with any name, so no value of the query is logged.
+                request>uri regexp \?.* ?REDACTED
+            }
+        }
+    }
+}
+
+:8080 {
+    import access_log
+
+    # Liveness. Never asks PHP, the database or Kafka.
+    @live path /ping /healthz
+    handle @live {
+        log_skip
+        respond "pong" 200
+    }
+
+    # The commit that the image was built from. A promotion waits until every pod answers with it.
+    handle /version.json {
+        log_skip
+        header Content-Type application/json
+        header Cache-Control no-store
+        respond `{"commit":"{$COMMIT_SHA:unknown}"}` 200
+    }
+
+    # Metrics are on :9090 only, which no route of the edge reaches.
+    handle /metrics {
+        log_skip
+        respond 404
+    }
+
+    # The scripts and styles of /api/docs. PHP never sees them, so they have no trace id.
+    handle /bundles/* {
+        log_skip
+        root * /srv/app/public
+        encode zstd gzip
+        file_server
+    }
+
+    # Readiness is /api/health, answered by the application.
+    handle {
+        # The application sets the header (TraceContextSubscriber).
+        log_append trace_id {http.response.header.X-Trace-Id}
+        root * /srv/app/public
+        encode zstd gzip
+        php_server
+    }
+}
+
+:9090 {
+    handle /metrics {
+        metrics
+    }
+    handle {
+        respond 404
+    }
+}

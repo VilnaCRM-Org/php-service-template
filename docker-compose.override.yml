@@ -3,7 +3,17 @@ services:
   php:
     build:
       target: frankenphp_dev
+    healthcheck:
+      interval: 10s
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:8081/ping || exit 1']
+      timeout: 3s
+      retries: 3
+      start_period: 180s
     volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      # The authority and the password of the services `platform-*` below.
+      - platform:/platform:ro
       - ./:/srv/app
       - /srv/app/vendor
       - ./infrastructure/docker/php/conf.d/app.dev.ini:/usr/local/etc/php/conf.d/app.dev.ini:ro
@@ -11,6 +21,12 @@ services:
       # Keep dependencies in a container-managed volume so make start can
       # refresh them without relying on host-side installs.
     environment:
+      SERVER_NAME: ${SERVER_NAME:-localhost}
+      MERCURE_URL: ${CADDY_MERCURE_URL:-http://php/.well-known/mercure}
+      MERCURE_PUBLIC_URL: https://${SERVER_NAME:-localhost}/.well-known/mercure
+      MERCURE_JWT_SECRET: ${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
+      MERCURE_PUBLISHER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
+      MERCURE_SUBSCRIBER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
       APP_ENV: dev
       APP_RUNTIME_HTTP_ENV: '${APP_RUNTIME_HTTP_ENV:-dev}'
       CI: '${CI:-}'
@@ -18,6 +34,15 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
+      - target: 80
+        published: ${HTTP_PORT:-80}
+        protocol: tcp
+      - target: 443
+        published: ${HTTPS_PORT:-443}
+        protocol: tcp
+      - target: 443
+        published: ${HTTP3_PORT:-443}
+        protocol: udp
       - target: 8081
         published: ${APP_HTTP_TEST_PORT:-8081}
         protocol: tcp
@@ -29,16 +54,78 @@ services:
     volumes:
       - ./:/usr/local/structurizr
 
-  localstack:
-    image: localstack/localstack:3.4.0
-    ports:
-      - '${LOCALSTACK_PORT}:4566'
+  # The pooler of the platform, for `make package-tests`.
+  pgbouncer:
+    image: edoburu/pgbouncer@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
+    profiles: ['package-tests']
+    depends_on:
+      database:
+        condition: service_healthy
     environment:
-      - SERVICES=sqs,ec2,s3,iam,sts
-      - DEBUG=1
+      DB_HOST: database
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+
+  # Kafka and Valkey as the platform runs them, with TLS, logins and rights, for `make platform-tests`.
+  platform-secrets:
+    image: &kafka apache/kafka:4.1.2@sha256:5cc2a2fd93fa2687b44015eee04fb2c3edd9e526bd64bf8bec5ff1e268772e0e
+    profiles: ['platform-tests']
+    user: root
+    network_mode: none
+    command: ['/bin/bash', '/etc/vilnacrm/platform/secrets.sh']
     volumes:
-      - localstack_data:/var/lib/localstack
-      - ./infrastructure/docker/php/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh
+      - platform:/platform
+      - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
+
+  platform-kafka:
+    image: *kafka
+    profiles: ['platform-tests']
+    command: ['/bin/bash', '/etc/vilnacrm/platform/kafka.sh']
+    depends_on: &platform-secrets
+      platform-secrets:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - platform:/platform:ro
+      - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
+      - ./deploy/kafka/access.yaml:/etc/vilnacrm/access.yaml:ro
+      - ./deploy/kafka/topics.yaml:/etc/vilnacrm/topics.yaml:ro
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      test: ['CMD', 'test', '-f', '/tmp/kafka-is-ready']
+
+  platform-valkey:
+    image: &valkey valkey/valkey:9.2.2-alpine3.25@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    profiles: ['platform-tests']
+    command: ['/bin/sh', '/etc/vilnacrm/platform/valkey.sh', valkey]
+    depends_on: *platform-secrets
+    volumes: &valkey-volumes
+      - platform:/platform:ro
+      - ./infrastructure/docker/platform:/etc/vilnacrm/platform:ro
+    healthcheck: &valkey-health
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      test: ['CMD-SHELL', 'valkey-cli -p 6379 --tls --cacert /platform/ca.crt ping 2>&1 | grep -q NOAUTH']
+
+  platform-sentinel:
+    image: *valkey
+    profiles: ['platform-tests']
+    command: ['/bin/sh', '/etc/vilnacrm/platform/valkey.sh', sentinel]
+    depends_on:
+      platform-valkey:
+        condition: service_healthy
+    volumes: *valkey-volumes
+    healthcheck:
+      <<: *valkey-health
+      test: ['CMD-SHELL', 'valkey-cli -p 26379 --tls --cacert /platform/ca.crt ping 2>&1 | grep -q NOAUTH']
 
 volumes:
-  localstack_data:
+  platform:
+  caddy_data:
+  caddy_config:

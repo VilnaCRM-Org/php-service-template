@@ -1,0 +1,12 @@
+{{- /*
+The credentials of the service that a maintainer sealed for this environment (docs/deployment.md,
+"Secrets"). Only the cluster can open them. A file that holds anything else is refused.
+*/ -}}
+{{- range $path, $_ := .Files.Glob (printf "sealed/%s/*.yaml" (index .Values "vilna-service").config.SERVICE_ENV) }}
+{{- $object := $.Files.Get $path | fromYaml }}
+{{- if ne (toString $object.kind) "SealedSecret" }}
+{{- fail (printf "%s must hold one SealedSecret" $path) }}
+{{- end }}
+---
+{{ toYaml $object }}
+{{- end }}

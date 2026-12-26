@@ -1,12 +1,33 @@
 framework:
   messenger:
+    buses:
+      messenger.bus.default:
+        middleware:
+          # An event that Kafka delivers twice takes effect once.
+          - VilnaCRM\MessengerKafka\Idempotency\IdempotencyMiddleware
+
     transports:
-      dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+      # Reads the topic below; `messenger:consume integration_events` is the worker. Own events are
+      # published through the outbox and not through this transport (docs/kafka.md).
+      integration_events:
+        dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+        options:
+          topic_prefix: template
+          topic: template.events.v1
+          consumer_group: '%env(KAFKA_CONSUMER_GROUP)%'
+          max_attempts: '%env(int:CONSUMER_MAX_ATTEMPTS)%'
+          retry_delay_ms: '%env(int:KAFKA_RETRY_DELAY_MS)%'
+          # Only topics whose events may be lost.
+          best_effort_topics: []
+        # The transport retries through <topic>.retry and ends in <topic>.dlq.
+        retry_strategy:
+          max_retries: 0
 
     routing:
+      VilnaCRM\MessengerKafka\Event\OutboundEvent: integration_events
 
 when@test:
   framework:
     messenger:
       transports:
-        - in-memory
+        integration_events: 'in-memory://'

@@ -15,6 +15,21 @@ updates:
       prefix-development: 'chore'
       include: 'scope'
 
+  # The project that check-package-install.sh installs the package into.
+  - package-ecosystem: 'composer'
+    directory: '/scripts/ci/package-consumer'
+    schedule:
+      interval: 'monthly'
+    reviewers:
+      - 'Kravalg'
+    groups:
+      all-deps:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+
   - package-ecosystem: 'npm'
     directory: '/tests/Load'
     schedule:
@@ -29,4 +44,16 @@ updates:
     commit-message:
       prefix: 'feat'
       prefix-development: 'chore'
+      include: 'scope'
+
+  # The pinned base image of the production image.
+  - package-ecosystem: 'docker'
+    directory: '/infrastructure/docker'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 5
+    reviewers:
+      - 'Kravalg'
+    commit-message:
+      prefix: 'build'
       include: 'scope'

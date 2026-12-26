@@ -20,5 +20,6 @@ final class EventNotRegisteredExceptionTest extends UnitTestCase
         $expectedMessage =
             "The event <{$eventClass}> hasn't an event handler associated";
         $this->assertEquals($expectedMessage, $exception->getMessage());
+        $this->assertSame($event, $exception->event);
     }
 }

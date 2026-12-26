@@ -9,3 +9,9 @@ services:
 
   App\Tests\Behat\:
     resource: '../tests/Behat/*'
+
+  # The context extends a PHPUnit TestCase for its mocks, and Symfony keeps every autoconfigured TestCase out of the
+  # container. So the tag, which autoconfiguration would add, is set here.
+  App\Tests\Behat\HealthCheckContext\HealthCheckContext:
+    autoconfigure: false
+    tags: ['fob.context']

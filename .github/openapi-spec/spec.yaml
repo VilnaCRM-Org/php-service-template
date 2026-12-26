@@ -32,7 +32,6 @@ paths:
       summary: 'Retrieves a ExampleApiResource resource.'
       description: 'Retrieves a ExampleApiResource resource.'
       parameters: []
-      deprecated: false
   /api/health:
     get:
       operationId: api_health_get
@@ -48,17 +47,20 @@ paths:
       summary: 'Retrieves a HealthCheck resource.'
       description: 'Retrieves a HealthCheck resource.'
       parameters: []
-      deprecated: false
 components:
   schemas:
     ExampleApiResource:
       type: object
-      description: ''
-      deprecated: false
+      properties:
+        name:
+          description: 'Represents the placeholder API payload exposed by the template endpoint.'
+          type: string
+        description:
+          description: 'Represents the placeholder API payload exposed by the template endpoint.'
+          type: string
     HealthCheck:
       type: object
-      description: ''
-      deprecated: false
+      description: 'The health of the service and of what it depends on.'
   responses: {  }
   parameters: {  }
   examples: {  }

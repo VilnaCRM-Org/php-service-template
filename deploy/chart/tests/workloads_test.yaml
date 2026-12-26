@@ -1,0 +1,79 @@
+suite: workers and jobs
+templates: [templates/workers.yaml, templates/worker-metrics.yaml, templates/migrate.yaml, templates/purge.yaml]
+set:
+  vilna-service.image.digest: sha256:abababababababababababababababababababababababababababababababab
+  # A service has another one.
+  database.name: example
+release: { name: php-service-template, namespace: php-service-template }
+values: [../values-prod.yaml]
+tests:
+  - it: renders one Deployment for each worker with the image of the web pods
+    template: templates/workers.yaml
+    asserts:
+      - hasDocuments: { count: 2 }
+      - isKind: { of: Deployment }
+      - equal: { path: spec.template.spec.priorityClassName, value: vilna-prod }
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/vilnacrm-org/php-service-template@sha256:abababababababababababababababababababababababababababababababab
+      - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
+
+  - it: gives a worker the certificates of Kafka and of the cache
+    template: templates/workers.yaml
+    set: { cache.secret: valkey, vilna-service.egress.classes: [databases, kafka, valkey] }
+    asserts:
+      - contains: { path: spec.template.spec.volumes, content: { name: kafka-ca }, any: true }
+      - contains: { path: spec.template.spec.volumes, content: { name: valkey-ca }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].volumeMounts', content: { name: valkey-ca, mountPath: /etc/valkey-ca, readOnly: true } }
+
+  - it: starts the new pod of a worker only after the old one ended, or a rollout does not fit into the quota
+    template: templates/workers.yaml
+    asserts:
+      - equal: { path: spec.strategy.type, value: Recreate }
+
+  - it: prints no plain text into the log of a worker
+    template: templates/workers.yaml
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].command', content: --quiet }
+
+  - it: selects no pod of the web Rollout
+    template: templates/workers.yaml
+    asserts:
+      - notEqual: { path: 'spec.selector.matchLabels["app.kubernetes.io/name"]', value: php-service-template }
+
+  - it: serves the snapshot of the worker from a sidecar without credentials
+    template: templates/workers.yaml
+    documentIndex: 0
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[1].name', value: metrics }
+      - notExists: { path: 'spec.template.spec.containers[1].env' }
+      - notExists: { path: 'spec.template.spec.containers[1].envFrom' }
+      - contains: { path: 'spec.template.spec.containers[1].volumeMounts', content: { name: metrics, mountPath: /tmp/metrics, readOnly: true } }
+
+  - it: lets the metrics Service select the workers of this release only
+    template: templates/worker-metrics.yaml
+    documentIndex: 0
+    asserts:
+      - equal: { path: 'spec.selector["vilna.io/workers-of"]', value: php-service-template }
+      - equal: { path: spec.clusterIP, value: None }
+
+  - it: migrates before the pods, on the primary and without a Kafka credential
+    template: templates/migrate.yaml
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].command', content: --quiet }
+      - equal: { path: 'metadata.annotations["argocd.argoproj.io/hook"]', value: PreSync }
+      - notExists: { path: 'spec.template.spec.containers[0].envFrom' }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_URL
+            value: postgresql://$(DB_USER):$(DB_PASSWORD)@pg-rw.databases.svc.cluster.local:5432/example?sslmode=require
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: KAFKA_SASL_PASSWORD }, any: true }
+      - notExists: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]' }
+
+  - it: purges once a day and never twice at a time
+    template: templates/purge.yaml
+    asserts:
+      - equal: { path: spec.concurrencyPolicy, value: Forbid }
+      - contains: { path: 'spec.jobTemplate.spec.template.spec.containers[0].command', content: --days=7 }
+      - contains: { path: 'spec.jobTemplate.spec.template.spec.containers[0].command', content: --quiet }

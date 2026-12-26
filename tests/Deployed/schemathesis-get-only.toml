@@ -1,0 +1,4 @@
+# For `make test-deployed-openapi-prod-safe`. Otherwise Schemathesis also sends DELETE, POST and other methods that
+# the spec does not name, to see that the answer is 405.
+[phases.coverage]
+unexpected-methods = []

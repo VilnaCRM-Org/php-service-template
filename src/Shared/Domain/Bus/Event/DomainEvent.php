@@ -18,6 +18,8 @@ abstract class DomainEvent
 
     /**
      * @param array<string, string|object> $body
+     *
+     * @psalm-api a service that reads events from a topic rebuilds them with it
      */
     abstract public static function fromPrimitives(
         array $body,

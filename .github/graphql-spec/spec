@@ -14,7 +14,11 @@ type Query {
     "Returns the elements in the list that come after the specified cursor."
     after: String
   ): ExampleApiResourceCursorConnection
+
+  "The health of the service and of what it depends on."
   healthCheck(id: ID!): HealthCheck
+
+  "The health of the service and of what it depends on."
   healthChecks(
     "Returns the first n elements from the list."
     first: Int
@@ -38,7 +42,11 @@ interface Node {
 
 type ExampleApiResource implements Node {
   id: ID!
+
+  "Represents the placeholder API payload exposed by the template endpoint."
   name: String!
+
+  "Represents the placeholder API payload exposed by the template endpoint."
   description: String!
 }
 
@@ -63,6 +71,7 @@ type ExampleApiResourcePageInfo {
   hasPreviousPage: Boolean!
 }
 
+"The health of the service and of what it depends on."
 type HealthCheck implements Node {
   id: ID!
 }

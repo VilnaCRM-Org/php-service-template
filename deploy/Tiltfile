@@ -1,0 +1,29 @@
+# The Tilt fragment of this service. The platform Tiltfile of bootstrap-infrastructure includes it;
+# `tilt up -f deploy/Tiltfile` runs it alone. The database, Kafka and the Secrets that
+# deploy/chart/values.yaml names come from the local platform.
+
+IMAGE = 'ghcr.io/vilnacrm-org/php-service-template'
+
+docker_build(IMAGE, '..', dockerfile='../infrastructure/docker/Dockerfile')
+
+# The chart accepts an image by digest only. Tilt replaces the whole reference with the image that it
+# built, so this digest is never pulled.
+local('helm dependency build chart', quiet=True)
+k8s_yaml(helm(
+    'chart',
+    name='php-service-template',
+    namespace='php-service-template',
+    values=['chart/values-local.yaml'],
+    set=['vilna-service.image.digest=sha256:' + '0' * 64],
+))
+
+k8s_kind('Rollout', api_version='argoproj.io/v1alpha1', image_json_path='{.spec.template.spec.containers[*].image}')
+
+k8s_resource('php-service-template-migrate')
+k8s_resource(
+    'php-service-template',
+    port_forwards=['8080:8080', '9090:9090'],
+    resource_deps=['php-service-template-migrate'],
+)
+k8s_resource('php-service-template-relay', resource_deps=['php-service-template-migrate'])
+k8s_resource('php-service-template-consumer', resource_deps=['php-service-template-migrate'])

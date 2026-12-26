@@ -1,0 +1,50 @@
+{{- /* Deletes published outbox rows and marks of processed events that no redelivery can reach. */ -}}
+{{- $ctx := dict "root" . "role" "purge" -}}
+{{- $config := (index .Values "vilna-service").config -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "php-service.roleName" $ctx | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "php-service.labels" $ctx | nindent 4 }}
+spec:
+  schedule: {{ .Values.purge.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            {{- include "php-service.labels" $ctx | nindent 12 }}
+            vilna.io/egress-databases: "true"
+        spec:
+          {{- include "php-service.podSpec" $ctx | nindent 10 }}
+          restartPolicy: Never
+          containers:
+            - name: purge
+              image: {{ include "php-service.image" $ctx }}
+              imagePullPolicy: IfNotPresent
+              command: [php, bin/console, 'messenger-kafka:purge', {{ printf "--days=%d" (int .Values.purge.keepDays) | quote }}, --quiet]
+              env:
+                - name: APP_ENV
+                  value: prod
+                {{- include "php-service.originEnv" $ctx | nindent 16 }}
+                - name: DB_VERSION
+                  value: {{ $config.DB_VERSION | quote }}
+                {{- include "php-service.databaseEnv" (dict "root" . "host" .Values.database.host) | nindent 16 }}
+              resources:
+                {{- toYaml .Values.purge.resources | nindent 16 }}
+              securityContext:
+                {{- include "php-service.containerSecurityContext" $ctx | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

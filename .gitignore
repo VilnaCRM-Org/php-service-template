@@ -10,6 +10,10 @@
 /vendor/
 ###< symfony/framework-bundle ###
 
+# Symfony 7.4 writes the shapes of the PHP configuration here whenever it builds the container in debug mode. The
+# template configures everything in YAML.
+/config/reference.php
+
 ###> symfony/phpunit-bridge ###
 .phpunit.result.cache
 /phpunit.xml
@@ -32,6 +36,9 @@
 ###> qossmic/deptrac-shim ###
 /.deptrac.cache
 ###< qossmic/deptrac-shim ###
+
+# deploy/Tiltfile downloads the library chart here.
+/deploy/chart/charts/
 
 ###> super-linter/super-linter ###
 super-linter-output

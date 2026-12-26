@@ -1,0 +1,14 @@
+# The topics that this service owns. The platform provisions them, and only this service may write
+# them. Names are <producer-context>.<stream>.v<major>; an incompatible change is a new version.
+#
+# Every `.retry` topic has the partitions of its base topic, so that a key stays on one worker.
+topics:
+  - name: template.events.v1
+    partitions: 3
+    retention.ms: 1209600000 # 14 days
+  - name: template.events.v1.retry
+    partitions: 3
+    retention.ms: 1209600000
+  - name: template.events.v1.dlq
+    partitions: 3
+    retention.ms: 2592000000 # 30 days: dead letters wait for a redrive

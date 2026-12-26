@@ -1,0 +1,10 @@
+# The GO Feature Flag file of this service (test). A flag starts disabled, and its name starts with the
+# name of the service. The template itself has none:
+#
+#   php-service-template.new-report:
+#     variations:
+#       enabled: true
+#       disabled: false
+#     defaultRule:
+#       variation: disabled
+{}

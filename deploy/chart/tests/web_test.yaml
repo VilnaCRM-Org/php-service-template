@@ -1,0 +1,67 @@
+suite: web
+templates: [templates/all.yaml]
+set:
+  vilna-service.image.digest: sha256:abababababababababababababababababababababababababababababababab
+  # A service has another one.
+  database.name: example
+release: { name: php-service-template, namespace: php-service-template }
+values: [../values-prod.yaml]
+tests:
+  - it: gives the web pods the credentials by reference and keeps the rest of the library
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - lengthEqual: { path: spec.template.spec.containers, count: 1 }
+      - equal: { path: 'spec.template.spec.containers[0].envFrom[0].configMapRef.name', value: php-service-template }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_PASSWORD
+            valueFrom: { secretKeyRef: { name: kafka-user-php-service-template, key: php-service-template } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_URL
+            value: postgresql://$(DB_USER):$(DB_PASSWORD)@pg-pooler.databases.svc.cluster.local:5432/example?sslmode=require
+      - contains: { path: 'spec.template.spec.containers[0].volumeMounts', content: { name: tmp, mountPath: /tmp } }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+      - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-kafka"]', value: 'true' }
+      - equal: { path: 'spec.template.metadata.labels["vilna.io/egress-databases"]', value: 'true' }
+
+  - it: measures the canary after each step in prod
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: 'spec.strategy.canary.steps[0].setWeight', value: 25 }
+      - lengthEqual: { path: 'spec.strategy.canary.steps[1].analysis.templates', count: 3 }
+      - equal: { path: 'spec.strategy.canary.steps[2].setWeight', value: 50 }
+      - lengthEqual: { path: 'spec.strategy.canary.steps[3].analysis.templates', count: 3 }
+
+  - it: probes liveness without and readiness with the dependencies
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet.path', value: /ping }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet.path', value: /api/health }
+
+  - it: puts no credential into the ConfigMap
+    documentSelector: { path: '$[?(@.kind == "ConfigMap")].metadata.name', value: php-service-template }
+    asserts:
+      - notExists: { path: data.DB_URL }
+      - notExists: { path: data.KAFKA_SASL_PASSWORD }
+      - notExists: { path: data.APP_SECRET }
+
+  - it: adds the cache address only when a Secret is named
+    set: { cache.secret: valkey, vilna-service.egress.classes: [databases, kafka, valkey] }
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: CACHE_DSN, valueFrom: { secretKeyRef: { name: valkey, key: dsn } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CACHE_CA_FILE, value: /etc/valkey-ca/ca.crt } }
+      - contains: { path: 'spec.template.spec.containers[0].volumeMounts', content: { name: valkey-ca, mountPath: /etc/valkey-ca, readOnly: true } }
+      - contains: { path: spec.template.spec.volumes, content: { name: valkey-ca }, any: true }
+
+  - it: needs no certificate of Valkey without a cache
+    documentSelector: { path: kind, value: Rollout }
+    asserts:
+      - contains: { path: spec.template.spec.volumes, content: { name: kafka-ca }, any: true }
+      - notContains: { path: spec.template.spec.volumes, content: { name: valkey-ca }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CACHE_CA_FILE }, any: true }

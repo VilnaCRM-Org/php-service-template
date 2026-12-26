@@ -1,0 +1,38 @@
+{{- /* Admission allows no PodMonitor, so a Service without an address of its own lists the workers. */ -}}
+{{- $ctx := dict "root" . "role" "workers" -}}
+{{- $service := index .Values "vilna-service" -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "php-service.roleName" $ctx | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "php-service.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  # A worker without a finished start is worth a scrape too.
+  publishNotReadyAddresses: true
+  selector:
+    vilna.io/workers-of: {{ $service.name | quote }}
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "php-service.roleName" $ctx | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "php-service.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "php-service.selectorLabels" $ctx | nindent 6 }}
+  endpoints:
+    - port: metrics
+      path: /metrics

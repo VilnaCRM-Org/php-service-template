@@ -1,0 +1,23 @@
+# Test is a cluster of its own, so the names are those of prod.
+database:
+  host: pg-pooler.databases.svc.cluster.local
+  migrationHost: pg-rw.databases.svc.cluster.local
+
+vilna-service:
+  replicas: 1
+  priorityClassName: vilna-test
+  config:
+    SERVICE_ENV: test
+    KAFKA_BOOTSTRAP_SERVERS: kafka.kafka-test.svc.cluster.local:9093
+  canary:
+    # At most 80 % and under 40 minutes in total (bootstrap-infrastructure docs/service-release.md).
+    steps:
+      - setWeight: 50
+      - analysis:
+          templates:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+  httpRoute:
+    hostnames:
+      - php-service-template.vilnacrmtest.com

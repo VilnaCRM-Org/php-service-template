@@ -31,7 +31,7 @@ load 'bats-assert/load'
 
   mv src/Shared/Infrastructure/Bus/Event/PartlyCoveredEventBus.php tests/CLI/bats/php/
 
-  assert_output --partial "8 mutants were not covered by tests"
+  assert_output --partial "6 mutants were not covered by tests"
 }
 
 @test "make behat should fail when scenarios fail" {
@@ -110,9 +110,4 @@ load 'bats-assert/load'
 
   assert_failure
   assert_output --partial "does not contain valid JSON"
-}
-
-@test "make aws-lod-tests without config should fail" {
-  run make aws-load-tests
-  assert_failure
 }

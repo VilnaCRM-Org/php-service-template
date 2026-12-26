@@ -1,0 +1,8 @@
+{
+  "id": "2ed6657d-e927-568b-95e1-2665a8aea6a2",
+  "type": "project.invitation-received",
+  "occurredAt": "2026-12-24T08:15:30Z",
+  "userId": "018f3f0c-1b2d-7c3e-8f4a-5b6c7d8e9f00",
+  "projectId": "018f3f0c-1b2d-7c3e-8f4a-5b6c7d8e9f00",
+  "data": {}
+}

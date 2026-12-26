@@ -24,6 +24,15 @@ if [[ -n "${API_PORT:-}" ]]; then
   ENV_VARS="${ENV_VARS} -e API_PORT=${API_PORT}"
 fi
 
+if [[ -n "${SITE_URL:-}" ]]; then
+  # The line below is evaluated.
+  [[ "$SITE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || {
+    echo "Error: SITE_URL is not an address." >&2
+    exit 1
+  }
+  ENV_VARS="${ENV_VARS} -e SITE_URL=${SITE_URL}"
+fi
+
 K6="docker run -v ./tests/Load:/loadTests --net=host --rm ${ENV_VARS} \
     --user $(id -u):$(id -g) \
     k6 run --summary-trend-stats='avg,min,med,max,p(95),p(99)' \

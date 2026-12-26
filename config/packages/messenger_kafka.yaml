@@ -1,0 +1,42 @@
+# The environment variables have the same names in the Rust services.
+parameters:
+  env(KAFKA_SECURITY_PROTOCOL): plaintext
+  env(KAFKA_SASL_MECHANISM): SCRAM-SHA-512
+  env(KAFKA_SASL_USERNAME): ''
+  env(KAFKA_SASL_PASSWORD): ''
+  env(KAFKA_CA_FILE): ''
+  env(KAFKA_REQUIRE_ENCRYPTION): 'false'
+  env(KAFKA_DELIVERY_TIMEOUT_MS): '5000'
+  env(KAFKA_RETRY_DELAY_MS): '60000'
+  env(KAFKA_CONSUMER_GROUP): php-service-template
+  env(CONSUMER_MAX_ATTEMPTS): '3'
+  env(OUTBOX_BATCH_SIZE): '100'
+  env(OUTBOX_POLL_INTERVAL_MS): '500'
+  env(OUTBOX_LEASE_MS): '30000'
+  env(WORKER_HEARTBEAT_FILE): ''
+  env(WORKER_METRICS_FILE): ''
+
+vilnacrm_messenger_kafka:
+  client:
+    bootstrap_servers: '%env(KAFKA_BOOTSTRAP_SERVERS)%'
+    client_id: '%env(KAFKA_CLIENT_ID)%'
+    security_protocol: '%env(KAFKA_SECURITY_PROTOCOL)%'
+    sasl_mechanism: '%env(KAFKA_SASL_MECHANISM)%'
+    sasl_username: '%env(KAFKA_SASL_USERNAME)%'
+    sasl_password: '%env(KAFKA_SASL_PASSWORD)%'
+    ca_file: '%env(KAFKA_CA_FILE)%'
+    delivery_timeout_ms: '%env(int:KAFKA_DELIVERY_TIMEOUT_MS)%'
+    require_encryption: '%env(bool:KAFKA_REQUIRE_ENCRYPTION)%'
+  outbox:
+    batch_size: '%env(int:OUTBOX_BATCH_SIZE)%'
+    poll_interval_ms: '%env(int:OUTBOX_POLL_INTERVAL_MS)%'
+    lease_ms: '%env(int:OUTBOX_LEASE_MS)%'
+  metrics:
+    prefix: php_service_template
+    snapshot_file: '%env(WORKER_METRICS_FILE)%'
+    heartbeat_file: '%env(WORKER_HEARTBEAT_FILE)%'
+
+when@prod:
+  parameters:
+    # Only the load-test stack sets it to false; the chart does not accept the variable.
+    env(KAFKA_REQUIRE_ENCRYPTION): 'true'

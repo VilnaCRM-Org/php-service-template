@@ -1,0 +1,23 @@
+{
+  "name": "vilnacrm/package-consumer",
+  "description": "A service that has nothing but the package (scripts/ci/check-package-install.sh)",
+  "type": "project",
+  "license": "CC0-1.0",
+  "require": {
+    "php": ">=8.2",
+    "doctrine/doctrine-bundle": "^2.13",
+    "symfony/framework-bundle": "^7.2",
+    "symfony/runtime": "^7.2",
+    "symfony/yaml": "^7.2"
+  },
+  "autoload": {
+    "psr-4": {
+      "Consumer\\": "src/"
+    }
+  },
+  "config": {
+    "allow-plugins": {
+      "symfony/runtime": true
+    }
+  }
+}
