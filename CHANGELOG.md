@@ -1,3 +1,12 @@
+# [1.12.0](https://github.com/VilnaCRM-Org/php-service-template/compare/v1.11.0...v1.12.0) (2026-12-26)
+
+
+### Features
+
+* **#205:** add the k8s deploy contract and the shared Kafka transport ([#212](https://github.com/VilnaCRM-Org/php-service-template/issues/212)) ([56e1436](https://github.com/VilnaCRM-Org/php-service-template/commit/56e1436825fccad2af53cb368c1d8ff68750c4fd)), closes [#205](https://github.com/VilnaCRM-Org/php-service-template/issues/205)
+
+
+
 # [1.11.0](https://github.com/VilnaCRM-Org/php-service-template/compare/v1.10.0...v1.11.0) (2026-04-12)
 
 
@@ -31,15 +40,6 @@
 ### Bug Fixes
 
 * **#146:** Update dependabot.yml ([#146](https://github.com/VilnaCRM-Org/php-service-template/issues/146)) ([4eaf3e7](https://github.com/VilnaCRM-Org/php-service-template/commit/4eaf3e7a4d56758db04368703095660733893ab9))
-
-
-
-# [1.8.0](https://github.com/VilnaCRM-Org/php-service-template/compare/v1.7.0...v1.8.0) (2025-07-02)
-
-
-### Features
-
-* **#135:** add rector php ([#135](https://github.com/VilnaCRM-Org/php-service-template/issues/135)) ([10c34b4](https://github.com/VilnaCRM-Org/php-service-template/commit/10c34b4be0c8cda8cf3c4eadf84c172bfa5abc21)), closes [#126](https://github.com/VilnaCRM-Org/php-service-template/issues/126)
 
 
 
