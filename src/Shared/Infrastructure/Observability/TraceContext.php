@@ -14,6 +14,7 @@ final class TraceContext
         REGEX;
 
     private string $traceId;
+
     private string $spanId;
 
     public function __construct()

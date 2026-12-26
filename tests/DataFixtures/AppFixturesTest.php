@@ -17,7 +17,7 @@ final class AppFixturesTest extends TestCase
         $managerMock
             ->expects($this->once())
             ->method('flush');
-        $fixture = new AppFixtures();
-        $fixture->load($managerMock);
+        $appFixtures = new AppFixtures();
+        $appFixtures->load($managerMock);
     }
 }

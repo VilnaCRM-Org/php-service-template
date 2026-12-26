@@ -10,14 +10,11 @@ use Symfony\Contracts\Cache\CacheInterface;
 
 final class CacheCheckSubscriber extends BaseHealthCheckSubscriber
 {
-    private CacheInterface $cache;
-
-    public function __construct(CacheInterface $cache)
+    public function __construct(private CacheInterface $cache)
     {
-        $this->cache = $cache;
     }
 
-    public function onHealthCheck(HealthCheckEvent $event): void
+    public function onHealthCheck(HealthCheckEvent $healthCheckEvent): void
     {
         $misses = 0;
         $answer = static function () use (&$misses): string {

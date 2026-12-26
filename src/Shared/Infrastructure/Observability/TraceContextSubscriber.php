@@ -37,9 +37,9 @@ final readonly class TraceContextSubscriber implements EventSubscriberInterface
         }
     }
 
-    public function onResponse(ResponseEvent $event): void
+    public function onResponse(ResponseEvent $responseEvent): void
     {
-        $event->getResponse()->headers
+        $responseEvent->getResponse()->headers
             ->set('X-Trace-Id', $this->trace->traceId());
     }
 }

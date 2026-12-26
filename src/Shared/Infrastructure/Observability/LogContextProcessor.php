@@ -17,13 +17,13 @@ final readonly class LogContextProcessor implements ProcessorInterface
     ) {
     }
 
-    public function __invoke(LogRecord $record): LogRecord
+    public function __invoke(LogRecord $logRecord): LogRecord
     {
-        return $record->with(extra: [
+        return $logRecord->with(extra: [
             'service' => $this->service,
             'env' => $this->environment,
             'trace_id' => $this->trace->traceId(),
             'span_id' => $this->trace->spanId(),
-        ] + $record->extra);
+        ] + $logRecord->extra);
     }
 }

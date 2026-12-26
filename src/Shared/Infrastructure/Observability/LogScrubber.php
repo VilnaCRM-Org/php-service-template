@@ -11,10 +11,12 @@ namespace App\Shared\Infrastructure\Observability;
 final class LogScrubber
 {
     private const REDACTED = '[redacted]';
+
     private const NAMES = <<<'REGEX'
         /pass(?:word|wd)|secret|token|authorization|username
         |cookie|e-?mail|phone|api[-_]?key|dsn/ix
         REGEX;
+
     private const TEXTS = [
         // The user and the password in a URL.
         '~(?<=://)[^\s/@]+@~' => '[redacted]@',

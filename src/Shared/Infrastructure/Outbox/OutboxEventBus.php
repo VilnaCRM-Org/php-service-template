@@ -31,17 +31,17 @@ final readonly class OutboxEventBus implements EventBusInterface
         array_walk($events, $this->tellSubscribers(...));
     }
 
-    private function tellSubscribers(DomainEvent $event): void
+    private function tellSubscribers(DomainEvent $domainEvent): void
     {
         try {
-            $this->subscribers->publish($event);
-        } catch (EventNotRegisteredException $exception) {
+            $this->subscribers->publish($domainEvent);
+        } catch (EventNotRegisteredException $eventNotRegisteredException) {
             // An event for other services needs no subscriber in this one. An event that a subscriber
             // of this one raised still does.
             match (true) {
-                $exception->event !== $event,
-                ! $this->topics->has($event) => throw $exception,
-                default => null,
+                $eventNotRegisteredException->event === $domainEvent
+                    && $this->topics->has($domainEvent) => null,
+                default => throw $eventNotRegisteredException,
             };
         }
     }

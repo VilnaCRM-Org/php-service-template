@@ -8,6 +8,7 @@ use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface;
 use App\Shared\Infrastructure\Bus\CallableFirstParameterExtractor;
 use App\Tests\Unit\UnitTestCase;
+use LogicException;
 use PHPUnit\Framework\Assert;
 
 final class CallableFirstParameterExtractorTest extends UnitTestCase
@@ -76,15 +77,15 @@ final class CallableFirstParameterExtractorTest extends UnitTestCase
                     return [DomainEvent::class];
                 }
 
-                public function __invoke(DomainEvent $someClass): void
+                public function __invoke(DomainEvent $domainEvent): void
                 {
-                    Assert::assertNotNull($someClass);
+                    Assert::assertNotNull($domainEvent);
                 }
             };
 
         $extracted = $this->extractor->extract($subscriberClass);
 
-        $this->assertEquals(DomainEvent::class, $extracted);
+        $this->assertSame(DomainEvent::class, $extracted);
     }
 
     public function testExtractWithError(): void
@@ -105,7 +106,7 @@ final class CallableFirstParameterExtractorTest extends UnitTestCase
                 }
             };
 
-        $this->expectException(\LogicException::class);
+        $this->expectException(LogicException::class);
 
         $this->extractor->extract($subscriberClass);
     }

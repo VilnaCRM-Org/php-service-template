@@ -15,6 +15,7 @@ use Symfony\Contracts\Cache\CacheInterface;
 final class CacheCheckSubscriberTest extends IntegrationTestCase
 {
     private CacheCheckSubscriber $subscriber;
+
     private CacheInterface $cache;
 
     protected function setUp(): void
@@ -26,12 +27,13 @@ final class CacheCheckSubscriberTest extends IntegrationTestCase
 
     public function testOnHealthCheckCachesResult(): void
     {
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $healthCheckEvent = new HealthCheckEvent();
+        $this->subscriber->onHealthCheck($healthCheckEvent);
 
-        $result = $this->cache->get('health_check', static function () {
-            return 'not_ok';
-        });
+        $result = $this->cache->get(
+            'health_check',
+            static fn (): string => 'not_ok'
+        );
 
         $this->assertEquals(
             'ok',
@@ -42,18 +44,24 @@ final class CacheCheckSubscriberTest extends IntegrationTestCase
 
     public function testACacheThatIsAwayFailsTheCheck(): void
     {
-        $factory = new CacheAdapterFactory('redis://127.0.0.1:1', '', 'svc');
-        $subscriber = new CacheCheckSubscriber($factory->create('app', 0));
+        $cacheAdapterFactory = new CacheAdapterFactory(
+            'redis://127.0.0.1:1',
+            '',
+            'svc'
+        );
+        $cacheCheckSubscriber = new CacheCheckSubscriber(
+            $cacheAdapterFactory->create('app', 0)
+        );
 
         $this->expectException(CacheUnavailableException::class);
 
-        $subscriber->onHealthCheck(new HealthCheckEvent());
+        $cacheCheckSubscriber->onHealthCheck(new HealthCheckEvent());
     }
 
     public function testGetSubscribedEvents(): void
     {
         $expected = [HealthCheckEvent::class => 'onHealthCheck'];
-        $this->assertEquals(
+        $this->assertSame(
             $expected,
             CacheCheckSubscriber::getSubscribedEvents(),
             'Events should correctly bind to onHealthCheck method'

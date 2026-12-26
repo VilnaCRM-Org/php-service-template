@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Domain\Bus;
 
 use App\Shared\Domain\Bus\Event\DomainEvent;
 use App\Tests\Unit\UnitTestCase;
+use DateTimeImmutable;
 
 final class DomainEventTest extends UnitTestCase
 {
@@ -47,7 +48,7 @@ final class DomainEventTest extends UnitTestCase
             [$eventId, null]
         );
 
-        $expectedDate = (new \DateTimeImmutable())->format(
+        $expectedDate = (new DateTimeImmutable())->format(
             'Y-m-d\TH:i:s+00:00'
         );
         $this->assertEquals($expectedDate, $event->occurredOn());

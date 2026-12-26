@@ -16,9 +16,9 @@ final class ScrubbingJsonFormatter extends JsonFormatter
     /**
      * @return array<array|bool|float|int|object|string|null>
      */
-    protected function normalizeRecord(LogRecord $record): array
+    protected function normalizeRecord(LogRecord $logRecord): array
     {
-        $line = $this->toJson(parent::normalizeRecord($record));
+        $line = $this->toJson(parent::normalizeRecord($logRecord));
 
         return LogScrubber::scrub(json_decode($line, true));
     }

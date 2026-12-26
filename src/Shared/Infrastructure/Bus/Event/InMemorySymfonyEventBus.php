@@ -21,10 +21,10 @@ readonly class InMemorySymfonyEventBus implements EventBusInterface
      * @param iterable<DomainEventSubscriberInterface> $subscribers
      */
     public function __construct(
-        MessageBusFactory $busFactory,
+        MessageBusFactory $messageBusFactory,
         iterable $subscribers
     ) {
-        $this->bus = $this->initializeBus($busFactory, $subscribers);
+        $this->bus = $this->initializeBus($messageBusFactory, $subscribers);
     }
 
     public function publish(DomainEvent ...$events): void
@@ -36,18 +36,18 @@ readonly class InMemorySymfonyEventBus implements EventBusInterface
      * @param iterable<DomainEventSubscriberInterface> $subscribers
      */
     private function initializeBus(
-        MessageBusFactory $busFactory,
+        MessageBusFactory $messageBusFactory,
         iterable $subscribers
     ): MessageBus {
-        return $busFactory->create($subscribers);
+        return $messageBusFactory->create($subscribers);
     }
 
-    private function dispatchEvent(DomainEvent $event): void
+    private function dispatchEvent(DomainEvent $domainEvent): void
     {
         try {
-            $this->bus->dispatch($event);
+            $this->bus->dispatch($domainEvent);
         } catch (NoHandlerForMessageException) {
-            throw new EventNotRegisteredException($event);
+            throw new EventNotRegisteredException($domainEvent);
         } catch (HandlerFailedException $exception) {
             throw $exception->getPrevious() ?? $exception;
         }

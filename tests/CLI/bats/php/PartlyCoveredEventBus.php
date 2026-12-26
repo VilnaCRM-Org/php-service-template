@@ -10,11 +10,8 @@ use Symfony\Component\Messenger\MessageBus;
 
 final class PartlyCoveredEventBus implements EventBus
 {
-    private MessageBus $bus;
-
-    public function __construct(MessageBus $bus)
+    public function __construct(private MessageBus $bus)
     {
-        $this->bus = $bus;
     }
 
     public function publish(DomainEvent ...$events): void
@@ -32,6 +29,7 @@ final class PartlyCoveredEventBus implements EventBus
                 $count++;
             }
         }
+
         return $count;
     }
 }

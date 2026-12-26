@@ -6,11 +6,8 @@ namespace App\Shared\Domain\ValueObject;
 
 final class Uuid implements UuidInterface
 {
-    private string $uid;
-
-    public function __construct(string $uid)
+    public function __construct(private string $uid)
     {
-        $this->uid = $uid;
     }
 
     public function __toString(): string

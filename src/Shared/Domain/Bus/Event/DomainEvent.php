@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Shared\Domain\Bus\Event;
 
+use DateTimeImmutable;
+use DateTimeInterface;
+
 abstract class DomainEvent
 {
-    private readonly string $eventId;
     private readonly string $occurredOn;
 
-    public function __construct(string $eventId, ?string $occurredOn)
-    {
-        $this->eventId = $eventId;
+    public function __construct(
+        private readonly string $eventId,
+        ?string $occurredOn
+    ) {
         $this->occurredOn = $occurredOn ??
-            self::dateToString(new \DateTimeImmutable());
+            self::dateToString(new DateTimeImmutable());
     }
 
     /**
@@ -44,8 +47,8 @@ abstract class DomainEvent
         return $this->occurredOn;
     }
 
-    private function dateToString(\DateTimeInterface $date): string
+    private function dateToString(DateTimeInterface $date): string
     {
-        return $date->format(\DateTimeInterface::ATOM);
+        return $date->format(DateTimeInterface::ATOM);
     }
 }

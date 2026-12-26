@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Bus;
 
 use App\Shared\Domain\Bus\Event\DomainEventSubscriberInterface;
+use LogicException;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionNamedType;
 
 final class CallableFirstParameterExtractor
 {
@@ -46,11 +50,11 @@ final class CallableFirstParameterExtractor
 
     public function extract(object|string $class): ?string
     {
-        $reflector = new \ReflectionClass($class);
-        $method = $reflector->getMethod('__invoke');
+        $reflectionClass = new ReflectionClass($class);
+        $reflectionMethod = $reflectionClass->getMethod('__invoke');
 
-        if ($this->hasOnlyOneParameter($method)) {
-            return $this->firstParameterClassFrom($method);
+        if ($this->hasOnlyOneParameter($reflectionMethod)) {
+            return $this->firstParameterClassFrom($reflectionMethod);
         }
 
         return null;
@@ -77,13 +81,17 @@ final class CallableFirstParameterExtractor
     {
         return static fn (
             array $subscribers,
-            DomainEventSubscriberInterface $subscriber
+            DomainEventSubscriberInterface $domainEventSubscriber
         ): array => array_reduce(
-            $subscriber->subscribedTo(),
+            $domainEventSubscriber->subscribedTo(),
             static fn (
                 array $carry,
                 string $event
-            ) => self::addSubscriberToEvent($carry, $event, $subscriber),
+            ): array => self::addSubscriberToEvent(
+                $carry,
+                $event,
+                $domainEventSubscriber
+            ),
             $subscribers
         );
     }
@@ -96,24 +104,25 @@ final class CallableFirstParameterExtractor
     private static function addSubscriberToEvent(
         array $subscribers,
         string $event,
-        DomainEventSubscriberInterface $subscriber
+        DomainEventSubscriberInterface $domainEventSubscriber
     ): array {
-        $subscribers[$event][] = $subscriber;
+        $subscribers[$event][] = $domainEventSubscriber;
         return $subscribers;
     }
 
     private static function unflatten(): callable
     {
-        return static fn ($value) => [$value];
+        return static fn ($value): array => [$value];
     }
 
-    private function firstParameterClassFrom(\ReflectionMethod $method): string
-    {
-        /** @var \ReflectionNamedType $firstParameterType */
-        $firstParameterType = $method->getParameters()[0]->getType();
+    private function firstParameterClassFrom(
+        ReflectionMethod $reflectionMethod
+    ): string {
+        /** @var ReflectionNamedType $firstParameterType */
+        $firstParameterType = $reflectionMethod->getParameters()[0]->getType();
 
         if ($firstParameterType === null) {
-            throw new \LogicException(
+            throw new LogicException(
                 'Missing type hint for the first parameter of __invoke'
             );
         }
@@ -121,8 +130,9 @@ final class CallableFirstParameterExtractor
         return $firstParameterType->getName();
     }
 
-    private function hasOnlyOneParameter(\ReflectionMethod $method): bool
-    {
-        return $method->getNumberOfParameters() === 1;
+    private function hasOnlyOneParameter(
+        ReflectionMethod $reflectionMethod
+    ): bool {
+        return $reflectionMethod->getNumberOfParameters() === 1;
     }
 }

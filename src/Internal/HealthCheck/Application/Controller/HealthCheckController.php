@@ -12,21 +12,19 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class HealthCheckController extends AbstractController
 {
-    private EventDispatcherInterface $eventDispatcher;
-    private HealthEventFactory $eventFactory;
-
     public function __construct(
-        EventDispatcherInterface $eventDispatcher,
-        HealthEventFactory $eventFactory
+        private EventDispatcherInterface $eventDispatcher,
+        private HealthEventFactory $eventFactory
     ) {
-        $this->eventDispatcher = $eventDispatcher;
-        $this->eventFactory = $eventFactory;
     }
 
     public function __invoke(): Response
     {
-        $event = $this->eventFactory->createHealthCheckEvent();
-        $this->eventDispatcher->dispatch($event, HealthCheckEvent::class);
+        $healthCheckEvent = $this->eventFactory->createHealthCheckEvent();
+        $this->eventDispatcher->dispatch(
+            $healthCheckEvent,
+            HealthCheckEvent::class
+        );
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

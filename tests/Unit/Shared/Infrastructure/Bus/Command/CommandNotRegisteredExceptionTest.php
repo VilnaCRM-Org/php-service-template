@@ -15,10 +15,18 @@ final class CommandNotRegisteredExceptionTest extends UnitTestCase
         $command = $this->createMock(CommandInterface::class);
         $commandClass = $command::class;
 
-        $exception = new CommandNotRegisteredException($command);
+        $commandNotRegisteredException = new CommandNotRegisteredException(
+            $command
+        );
 
         $expectedMessage =
-            "The command <{$commandClass}> hasn't a command handler associated";
-        $this->assertEquals($expectedMessage, $exception->getMessage());
+            sprintf(
+                "The command <%s> hasn't a command handler associated",
+                $commandClass
+            );
+        $this->assertSame(
+            $expectedMessage,
+            $commandNotRegisteredException->getMessage()
+        );
     }
 }

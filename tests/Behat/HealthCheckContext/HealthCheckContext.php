@@ -9,6 +9,7 @@ use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver;
+use Exception;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -26,14 +27,12 @@ use VilnaCRM\MessengerKafka\Kafka\BrokerProbeInterface;
  */
 final class HealthCheckContext extends KernelTestCase implements Context
 {
-    private KernelInterface $kernelInterface;
     private Response $response;
 
     public function __construct(
-        KernelInterface $kernel
+        private KernelInterface $kernelInterface
     ) {
         parent::__construct();
-        $this->kernelInterface = $kernel;
     }
 
     /**
@@ -52,7 +51,7 @@ final class HealthCheckContext extends KernelTestCase implements Context
      */
     public function theResponseStatusCodeShouldBe(string $statusCode): void
     {
-        Assert::assertEquals($statusCode, $this->response->getStatusCode());
+        Assert::assertSame((int) $statusCode, $this->response->getStatusCode());
     }
 
     /**
@@ -64,7 +63,10 @@ final class HealthCheckContext extends KernelTestCase implements Context
         Assert::assertStringContainsString(
             $text,
             $responseContent,
-            "The response body does not contain the expected text: '{$text}'."
+            sprintf(
+                "The response body does not contain the expected text: '%s'.",
+                $text
+            )
         );
     }
 
@@ -101,7 +103,7 @@ final class HealthCheckContext extends KernelTestCase implements Context
             ->getMock();
 
         $connectionMock->method('executeQuery')
-            ->willThrowException(new \Exception('Database is not available'));
+            ->willThrowException(new Exception('Database is not available'));
 
         $container = $this->kernelInterface
             ->getContainer()
@@ -118,7 +120,7 @@ final class HealthCheckContext extends KernelTestCase implements Context
 
         $brokerMock->method('check')
             ->willThrowException(
-                new \Exception(
+                new Exception(
                     'Message broker is not available'
                 )
             );

@@ -10,9 +10,11 @@ use App\Tests\Unit\UnitTestCase;
 final class TraceContextTest extends UnitTestCase
 {
     private const TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736';
+
     private const PARENT = <<<'HEADER'
         00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
         HEADER;
+
     private const RANDOM = '/\A[0-9a-f]{32}\z/';
 
     private TraceContext $trace;
@@ -49,6 +51,7 @@ final class TraceContextTest extends UnitTestCase
     {
         $this->trace->start(self::PARENT);
         $this->trace->start($header);
+
         $first = $this->trace->traceId();
         $this->trace->start($header);
 

@@ -12,12 +12,12 @@ final class UuidFactoryTest extends TestCase
 {
     public function testCreate(): void
     {
-        $factory = new UuidFactory();
+        $uuidFactory = new UuidFactory();
         $uuidString = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
 
-        $result = $factory->create($uuidString);
+        $uuid = $uuidFactory->create($uuidString);
 
-        $this->assertInstanceOf(Uuid::class, $result);
-        $this->assertEquals($uuidString, (string) $result);
+        $this->assertInstanceOf(Uuid::class, $uuid);
+        $this->assertSame($uuidString, (string) $uuid);
     }
 }

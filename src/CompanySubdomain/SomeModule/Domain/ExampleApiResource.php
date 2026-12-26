@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\CompanySubdomain\SomeModule\Domain;
 
-final class ExampleApiResource
+final readonly class ExampleApiResource
 {
     /**
      * Represents the placeholder API payload exposed by the template endpoint.
      */
     public function __construct(
-        public readonly string $name,
-        public readonly string $description
+        public string $name,
+        public string $description
     ) {
     }
 }

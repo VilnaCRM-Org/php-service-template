@@ -8,10 +8,12 @@ use App\Internal\HealthCheck\Application\EventSub\DBCheckSubscriber;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Tests\Unit\UnitTestCase;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\MockObject\MockObject;
 
 final class DBCheckSubscriberTest extends UnitTestCase
 {
-    private Connection $connection;
+    private MockObject $connection;
+
     private DBCheckSubscriber $subscriber;
 
     protected function setUp(): void
@@ -30,8 +32,8 @@ final class DBCheckSubscriberTest extends UnitTestCase
             ->method('executeQuery')
             ->with('SELECT 1');
 
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $healthCheckEvent = new HealthCheckEvent();
+        $this->subscriber->onHealthCheck($healthCheckEvent);
     }
 
     public function testGetSubscribedEvents(): void

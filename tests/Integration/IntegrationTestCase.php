@@ -17,6 +17,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 abstract class IntegrationTestCase extends KernelTestCase
 {
     protected Generator $faker;
+
     protected ContainerInterface $container;
 
     protected function setUp(): void
