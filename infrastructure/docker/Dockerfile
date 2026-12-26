@@ -13,7 +13,7 @@
 
 # Every base image is pinned by the digest of its multi-arch index (amd64 and arm64).
 FROM composer/composer:2-bin@sha256:d3e0428ae2845c9a97ffc106720a3eacd8316729f976b760b29c226a84fce6af AS composer
-FROM mlocati/php-extension-installer:2.2@sha256:37b9412cf65a69c259094045587288c187f05ddee2babc5eb8ff6f26394da153 AS php_extension_installer
+FROM mlocati/php-extension-installer:2.13@sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de AS php_extension_installer
 
 # PHP with the extensions that the application needs at run time, and nothing else.
 FROM dunglas/frankenphp:1.14.2-php8.3.38-alpine@sha256:1cb7a8e93cde46994db23661eb346035e6c90be45d4718c50e031299b601a1eb AS frankenphp_base
