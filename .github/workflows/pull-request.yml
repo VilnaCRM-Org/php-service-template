@@ -1,0 +1,206 @@
+name: pull request checks
+
+# Checks that need the same started application share a job: starting it takes longer than most of them.
+# Each has its own step, and a failed step does not stop the next ones. The full Bats suite and the
+# mutation tests are in nightly.yml.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # The report of Psalm.
+      security-events: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Copy .env.test.local
+        run: test -f .env.test.local || cp .env.test .env.test.local
+
+      - name: Start the application
+        id: start
+        run: make start
+
+      - name: Composer validate
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make composer-validate
+
+      - name: Symfony requirements
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make check-requirements
+
+      - name: Symfony security check
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make check-security
+
+      - name: Psalm
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make psalm
+
+      - name: Psalm security
+        id: taint
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: |
+          rm -f results.sarif
+          make psalm-security-sarif
+
+      - name: Upload the report of Psalm
+        if: ${{ !cancelled() && steps.taint.outcome == 'success' }}
+        uses: github/codeql-action/upload-sarif@ccf74c947955fd1cf117aef6a0e4e66191ef6f61 # v3.25.4
+        with:
+          sarif_file: results.sarif
+
+      - name: PHP Insights
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make phpinsights
+
+      - name: Deptrac
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make deptrac
+
+      - name: Rector
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make rector-ci
+
+      - name: Set up Bats
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: bats-core/bats-action@e424f8b8f722bf06a64acb1e10d8c437cd4170e6 # 2.0.0
+        with:
+          # Without it the action asks the API of GitHub for the newest one, which refuses a busy runner.
+          bats-version: 1.14.0
+          support-path: ${{ github.workspace }}/tests/CLI/bats/bats-support
+          assert-path: ${{ github.workspace }}/tests/CLI/bats/bats-assert
+
+      - name: Short Bats suites
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: bats tests/CLI/bats/make_rector_tests.bats tests/CLI/bats/deploy_checks.bats tests/CLI/bats/nightly.bats
+
+      # These two change files, so they come last.
+      - name: PHP CS Fixer and Rector leave the code as it is
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: |
+          make phpcsfixer rector-apply
+          git diff --exit-code || {
+            echo "::error::Run 'make phpcsfixer rector-apply phpcsfixer' and commit the changes above."
+            exit 1
+          }
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Start the application
+        id: start
+        run: make start
+
+      - name: Set up the test database
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make setup-test-db
+
+      - name: Unit and integration tests
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make tests-with-coverage
+
+      - name: Copy the coverage
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: docker cp php-service-template-php-1:/coverage/coverage.xml /tmp
+
+      - name: Upload the coverage to Codecov
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: /tmp/coverage.xml
+          name: codecov-umbrella
+          fail_ci_if_error: true
+          verbose: true
+
+      - name: Set up the test database again
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make setup-test-db
+
+      - name: Coverage of all suites
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make coverage-xml
+
+      - name: Copy the coverage of all suites
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: docker cp php-service-template-php-1:/srv/app/coverage/coverage.xml /tmp
+
+      - name: Upload the coverage of all suites to Codecov
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          flags: unittests
+          files: /tmp/coverage.xml
+          name: codecov-umbrella
+          fail_ci_if_error: true
+          verbose: true
+
+      - name: Behat
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make setup-test-db behat
+
+  api:
+    name: API contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          # The spec of the base branch.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Start the application
+        id: start
+        run: make start
+
+      - name: Spectral lint
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make validate-openapi-spec
+
+      - name: OpenAPI diff
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make openapi-diff base_ref=origin/main
+
+      - name: Wait for the application
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:8081/ping; then
+              exit 0
+            fi
+          
+            sleep 2
+          done
+          
+          docker compose logs php database kafka
+          exit 1
+
+      - name: Schemathesis
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        run: make schemathesis-validate

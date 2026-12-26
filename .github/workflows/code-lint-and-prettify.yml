@@ -1,18 +1,12 @@
 name: Code Lint and Prettify
 
+# A pull request runs the same check in pull-request.yml.
 on:
   push:
-    branches: [main]
-  pull_request:
     branches: [main]
 
 permissions:
   contents: read
-
-# A new push replaces the run of the same pull request. A run on `main` is never cancelled.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
 
 jobs:
   lint-and-prettify:

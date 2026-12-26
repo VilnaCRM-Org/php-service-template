@@ -55,6 +55,7 @@ make infection
 - If only integration or Behat fails, confirm the database was recreated with `make setup-test-db`.
 - When mutation testing fails, improve tests rather than relaxing Infection.
 - If Makefile behavior is changed, run `make bats`.
+- Pull requests run only the short Bats suites and no mutation tests; `.github/workflows/nightly.yml` runs both in full on `main`. Run `make infection` before you finish a change of the code.
 
 ## Done Criteria
 
