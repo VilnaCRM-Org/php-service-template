@@ -8,13 +8,16 @@ use App\Internal\HealthCheck\Application\Controller\HealthCheckController;
 use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Internal\HealthCheck\Infrastructure\Factory\Event\HealthEventFactory;
 use App\Tests\Unit\UnitTestCase;
+use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 final class HealthCheckControllerTest extends UnitTestCase
 {
-    private EventDispatcherInterface $eventDispatcher;
-    private HealthEventFactory $eventFactory;
+    private MockObject $eventDispatcher;
+
+    private MockObject $eventFactory;
+
     private HealthCheckController $controller;
 
     protected function setUp(): void
@@ -51,9 +54,10 @@ final class HealthCheckControllerTest extends UnitTestCase
         $response = ($this->controller)();
 
         $this->assertInstanceOf(Response::class, $response);
-        $this->assertEquals(
+        $this->assertSame(
             Response::HTTP_NO_CONTENT,
-            $response->getStatusCode()
+            $response->getStatusCode(),
+            $response->getContent()
         );
     }
 }

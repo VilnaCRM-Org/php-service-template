@@ -18,6 +18,7 @@ make composer-validate
 make check-requirements
 make check-security
 make phpcsfixer
+make rector-ci
 make psalm
 make psalm-security
 make phpinsights
@@ -42,6 +43,7 @@ make generate-graphql-spec
 ## Common Failure Routing
 
 - `make phpcsfixer` or style drift: fix formatting, then rerun the stack.
+- `make rector-ci`: run `make rector-apply`, then `make phpcsfixer`, and wrap the lines that got too long.
 - `make psalm` or `make psalm-security`: fix types or taint issues in code.
 - `make phpinsights`: use `complexity-management`.
 - `make deptrac`: use `deptrac-fixer`.

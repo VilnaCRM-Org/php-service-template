@@ -6,6 +6,8 @@ namespace App\Tests\Platform;
 
 use App\Shared\Infrastructure\Cache\CacheAdapterFactory;
 use PHPUnit\Framework\TestCase;
+use Redis;
+use ReflectionMethod;
 use Symfony\Component\Cache\Adapter\AbstractAdapter;
 use Symfony\Component\Cache\Exception\InvalidArgumentException;
 
@@ -13,6 +15,7 @@ use Symfony\Component\Cache\Exception\InvalidArgumentException;
 final class PlatformCacheTest extends TestCase
 {
     private const USER = 'service';
+
     private const CA = '/platform/ca.crt';
 
     /**
@@ -23,14 +26,14 @@ final class PlatformCacheTest extends TestCase
         $name = uniqid('value-', true);
         $this->factory($address)
             ->create('space', 60)
-            ->get($name, static fn () => 'kept');
+            ->get($name, static fn (): string => 'kept');
 
-        $item = $this->factory($address)
+        $cacheItem = $this->factory($address)
             ->create('space', 60)
             ->getItem($name);
 
-        $this->assertTrue($item->isHit());
-        $this->assertSame('kept', $item->get());
+        $this->assertTrue($cacheItem->isHit());
+        $this->assertSame('kept', $cacheItem->get());
     }
 
     /**
@@ -62,11 +65,16 @@ final class PlatformCacheTest extends TestCase
     public function testTheKeysOfAnotherServiceAreRefused(): void
     {
         $address = self::address('platform-valkey:6379');
-        $factory = new CacheAdapterFactory($address, '/', 'other', self::CA);
-        $adapter = $factory->create('space', 60);
-        $item = $adapter->getItem('name')->set('value');
+        $cacheAdapterFactory = new CacheAdapterFactory(
+            $address,
+            '/',
+            'other',
+            self::CA
+        );
+        $adapter = $cacheAdapterFactory->create('space', 60);
+        $cacheItem = $adapter->getItem('name')->set('value');
 
-        $this->assertFalse($adapter->save($item));
+        $this->assertFalse($adapter->save($cacheItem));
     }
 
     /**
@@ -127,10 +135,10 @@ final class PlatformCacheTest extends TestCase
     }
 
     /** The connection of the factory: a pool would not say why it misses. */
-    private function connection(string $address, string $caFile): \Redis
+    private function connection(string $address, string $caFile): Redis
     {
         $factory = $this->factory($address, $caFile);
-        $options = (new \ReflectionMethod($factory, 'options'))
+        $options = (new ReflectionMethod($factory, 'options'))
             ->invoke($factory);
 
         return AbstractAdapter::createConnection($address, $options);

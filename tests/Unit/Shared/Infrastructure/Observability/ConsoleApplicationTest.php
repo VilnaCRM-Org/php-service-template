@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Observability;
 use App\Shared\Infrastructure\Observability\ConsoleApplication;
 use App\Shared\Kernel;
 use App\Tests\Unit\UnitTestCase;
+use RuntimeException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -52,16 +53,16 @@ final class ConsoleApplicationTest extends UnitTestCase
 
     private function render(string $environment, int $verbosity): string
     {
-        $output = new BufferedOutput($verbosity);
-        $application = new ConsoleApplication(
+        $bufferedOutput = new BufferedOutput($verbosity);
+        $consoleApplication = new ConsoleApplication(
             new Kernel($environment, false),
             ['service' => 'core', 'env' => 'test']
         );
-        $application->renderThrowable(
-            new \RuntimeException('no <b>mail</b> to jane@example.com'),
-            $output
+        $consoleApplication->renderThrowable(
+            new RuntimeException('no <b>mail</b> to jane@example.com'),
+            $bufferedOutput
         );
 
-        return $output->fetch();
+        return $bufferedOutput->fetch();
     }
 }

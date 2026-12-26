@@ -20,6 +20,7 @@ final readonly class CacheAdapterFactory
         'timeout' => 0.5,
         'read_timeout' => 0.5,
     ];
+
     // Valkey never evicts a key, and a full one refuses writes. So a key without
     // an expiry of its own lives a day.
     private const LIFETIME = 86400;
@@ -63,12 +64,12 @@ final readonly class CacheAdapterFactory
             0 => self::LIFETIME,
             default => $defaultLifetime,
         };
-        $adapter = new RedisAdapter($connection, $this->prefix, $lifetime);
+        $redisAdapter = new RedisAdapter($connection, $this->prefix, $lifetime);
         // Symfony lets one process of a pod compute a value while the others wait. When Valkey
         // hangs, each would wait for all before it, and the health check would miss its time.
-        $adapter->setCallbackWrapper(null);
+        $redisAdapter->setCallbackWrapper(null);
 
-        return new ProxyAdapter($adapter, $namespace, $lifetime);
+        return new ProxyAdapter($redisAdapter, $namespace, $lifetime);
     }
 
     /**

@@ -9,8 +9,8 @@ use Doctrine\Persistence\ObjectManager;
 
 final class AppFixtures extends Fixture
 {
-    public function load(ObjectManager $manager): void
+    public function load(ObjectManager $objectManager): void
     {
-        $manager->flush();
+        $objectManager->flush();
     }
 }

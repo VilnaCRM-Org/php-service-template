@@ -9,13 +9,16 @@ use App\Internal\HealthCheck\Domain\Event\HealthCheckEvent;
 use App\Internal\HealthCheck\Domain\Exception\CacheUnavailableException;
 use App\Shared\Infrastructure\Cache\CacheAdapterFactory;
 use App\Tests\Unit\UnitTestCase;
+use Closure;
+use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\NullAdapter;
 use Symfony\Contracts\Cache\CacheInterface;
 
 final class CacheCheckSubscriberTest extends UnitTestCase
 {
-    private CacheInterface $cache;
+    private MockObject $cache;
+
     private CacheCheckSubscriber $subscriber;
 
     protected function setUp(): void
@@ -31,34 +34,34 @@ final class CacheCheckSubscriberTest extends UnitTestCase
         $this->cache->expects($this->exactly(2))
             ->method('get')
             ->with(
-                $this->equalTo('health_check'),
-                $this->isInstanceOf(\Closure::class),
+                'health_check',
+                $this->isInstanceOf(Closure::class),
                 0.0
             )
             ->willReturn('ok');
 
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $healthCheckEvent = new HealthCheckEvent();
+        $this->subscriber->onHealthCheck($healthCheckEvent);
     }
 
     public function testACacheThatKeepsTheValuePasses(): void
     {
-        $cache = new ArrayAdapter();
-        (new CacheCheckSubscriber($cache))->onHealthCheck(
+        $arrayAdapter = new ArrayAdapter();
+        (new CacheCheckSubscriber($arrayAdapter))->onHealthCheck(
             new HealthCheckEvent()
         );
 
-        $this->assertTrue($cache->hasItem('health_check'));
+        $this->assertTrue($arrayAdapter->hasItem('health_check'));
     }
 
     public function testACacheThatKeepsNothingFails(): void
     {
-        $subscriber = new CacheCheckSubscriber(new NullAdapter());
+        $cacheCheckSubscriber = new CacheCheckSubscriber(new NullAdapter());
 
         $this->expectException(CacheUnavailableException::class);
         $this->expectExceptionMessage('does not keep a value');
 
-        $subscriber->onHealthCheck(new HealthCheckEvent());
+        $cacheCheckSubscriber->onHealthCheck(new HealthCheckEvent());
     }
 
     public function testACacheThatHangsFailsBeforeTheProbeGivesUp(): void
@@ -66,12 +69,14 @@ final class CacheCheckSubscriberTest extends UnitTestCase
         // It takes the connection and never answers.
         $server = stream_socket_server('tcp://127.0.0.1:0');
         $address = 'redis://' . stream_socket_get_name($server, false);
-        $factory = new CacheAdapterFactory($address, '', 'svc');
-        $subscriber = new CacheCheckSubscriber($factory->create('app', 0));
+        $cacheAdapterFactory = new CacheAdapterFactory($address, '', 'svc');
+        $cacheCheckSubscriber = new CacheCheckSubscriber(
+            $cacheAdapterFactory->create('app', 0)
+        );
         $begin = microtime(true);
 
         try {
-            $subscriber->onHealthCheck(new HealthCheckEvent());
+            $cacheCheckSubscriber->onHealthCheck(new HealthCheckEvent());
             $this->fail('The check passed.');
         } catch (CacheUnavailableException) {
             $this->assertLessThan(3, microtime(true) - $begin);

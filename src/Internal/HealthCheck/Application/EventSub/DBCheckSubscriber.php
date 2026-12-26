@@ -9,14 +9,11 @@ use Doctrine\DBAL\Connection;
 
 final class DBCheckSubscriber extends BaseHealthCheckSubscriber
 {
-    private Connection $connection;
-
-    public function __construct(Connection $connection)
+    public function __construct(private Connection $connection)
     {
-        $this->connection = $connection;
     }
 
-    public function onHealthCheck(HealthCheckEvent $event): void
+    public function onHealthCheck(HealthCheckEvent $healthCheckEvent): void
     {
         $this->connection->executeQuery('SELECT 1');
     }

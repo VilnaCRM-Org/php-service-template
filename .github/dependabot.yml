@@ -1,7 +1,11 @@
 version: 2
 updates:
+  # Each ecosystem gets one pull request a week, and one more when there are security updates.
   - package-ecosystem: 'composer'
-    directory: '/'
+    directories:
+      - '/'
+      # The project that check-package-install.sh installs the package into.
+      - '/scripts/ci/package-consumer'
     schedule:
       interval: 'weekly'
     reviewers:
@@ -10,35 +14,28 @@ updates:
       all-deps:
         patterns:
           - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
     commit-message:
       prefix: 'feat'
       prefix-development: 'chore'
       include: 'scope'
 
-  # The project that check-package-install.sh installs the package into.
-  - package-ecosystem: 'composer'
-    directory: '/scripts/ci/package-consumer'
+  - package-ecosystem: 'npm'
+    directory: '/tests/Load'
     schedule:
-      interval: 'monthly'
+      interval: 'weekly'
+    open-pull-requests-limit: 5
     reviewers:
       - 'Kravalg'
     groups:
       all-deps:
         patterns:
           - '*'
-    commit-message:
-      prefix: 'chore'
-      include: 'scope'
-
-  - package-ecosystem: 'npm'
-    directory: '/tests/Load'
-    schedule:
-      interval: 'monthly'
-    open-pull-requests-limit: 5
-    reviewers:
-      - 'Kravalg'
-    groups:
-      all-deps:
+      security:
+        applies-to: security-updates
         patterns:
           - '*'
     commit-message:
@@ -54,6 +51,14 @@ updates:
     open-pull-requests-limit: 5
     reviewers:
       - 'Kravalg'
+    groups:
+      all-deps:
+        patterns:
+          - '*'
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
     commit-message:
       prefix: 'build'
       include: 'scope'

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Internal\HealthCheck\Domain\Exception;
 
-final class CacheUnavailableException extends \RuntimeException
+use RuntimeException;
+
+final class CacheUnavailableException extends RuntimeException
 {
     public function __construct()
     {

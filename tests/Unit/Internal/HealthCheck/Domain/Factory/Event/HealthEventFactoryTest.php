@@ -21,9 +21,9 @@ final class HealthEventFactoryTest extends UnitTestCase
 
     public function testCreateHealthCheckEvent(): void
     {
-        $event = $this->factory->createHealthCheckEvent();
+        $healthCheckEvent = $this->factory->createHealthCheckEvent();
 
-        $this->assertInstanceOf(HealthCheckEvent::class, $event);
+        $this->assertInstanceOf(HealthCheckEvent::class, $healthCheckEvent);
     }
 
     public function testCreateHealthCheckEventDoesNotThrowException(): void

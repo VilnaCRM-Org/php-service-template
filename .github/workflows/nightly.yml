@@ -1,0 +1,103 @@
+name: nightly
+
+# The slow tests that a pull request does not wait for. A failure opens an issue, the next green run closes it.
+on:
+  schedule:
+    - cron: '50 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Look for changes since the last green run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Compare with the last run
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/nightly.sh changes >> "$GITHUB_OUTPUT"
+
+  bats:
+    name: Bats
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Start the application
+        run: make start
+
+      - name: Set up Bats
+        uses: bats-core/bats-action@e424f8b8f722bf06a64acb1e10d8c437cd4170e6 # 2.0.0
+        with:
+          # Without it the action asks the API of GitHub for the newest one, which refuses a busy runner.
+          bats-version: 1.14.0
+          support-path: ${{ github.workspace }}/tests/CLI/bats/bats-support
+          assert-path: ${{ github.workspace }}/tests/CLI/bats/bats-assert
+
+      - name: Run Bats
+        run: make bats
+
+  infection:
+    name: Infection
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Start the application
+        run: make start
+
+      - name: Run Infection
+        run: make infection
+
+  report:
+    name: Report
+    needs: [changes, bats, infection]
+    # Not for a run by hand on another branch: the issue is about `main`.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.changes.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATS: ${{ needs.bats.result }}
+          INFECTION: ${{ needs.infection.result }}
+        run: scripts/ci/nightly.sh report "Bats=$BATS" "Infection=$INFECTION"

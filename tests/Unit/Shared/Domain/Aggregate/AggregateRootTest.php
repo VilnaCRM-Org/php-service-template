@@ -24,9 +24,9 @@ final class AggregateRootTest extends TestCase
                 return $this->pullDomainEvents();
             }
 
-            public function recordEvent(DomainEvent $event): void
+            public function recordEvent(DomainEvent $domainEvent): void
             {
-                $this->record($event);
+                $this->record($domainEvent);
             }
         };
 
@@ -46,9 +46,9 @@ final class AggregateRootTest extends TestCase
         $event2 = $this->createMock(DomainEvent::class);
 
         $aggregateRoot = new class() extends AggregateRoot {
-            public function recordEvent(DomainEvent $event): void
+            public function recordEvent(DomainEvent $domainEvent): void
             {
-                $this->record($event);
+                $this->record($domainEvent);
             }
         };
 

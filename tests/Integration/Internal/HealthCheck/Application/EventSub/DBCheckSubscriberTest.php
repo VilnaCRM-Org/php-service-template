@@ -12,6 +12,7 @@ use Doctrine\DBAL\Connection;
 final class DBCheckSubscriberTest extends IntegrationTestCase
 {
     private Connection $connection;
+
     private DBCheckSubscriber $subscriber;
 
     protected function setUp(): void
@@ -26,8 +27,8 @@ final class DBCheckSubscriberTest extends IntegrationTestCase
 
     public function testOnHealthCheck(): void
     {
-        $event = new HealthCheckEvent();
-        $this->subscriber->onHealthCheck($event);
+        $healthCheckEvent = new HealthCheckEvent();
+        $this->subscriber->onHealthCheck($healthCheckEvent);
 
         $result = $this->connection->executeQuery('SELECT 1');
         $fetched = $result->fetchOne();

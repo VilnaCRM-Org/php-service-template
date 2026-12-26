@@ -49,7 +49,7 @@ final class PlatformKafkaTest extends TestCase
 
     public function testTheHealthCheckNeedsNoMoreRights(): void
     {
-        (new RdKafkaBrokerProbe(self::config(), self::conf()))->check();
+        (new RdKafkaBrokerProbe(self::config(), $this->conf()))->check();
         $this->addToAssertionCount(1);
     }
 
@@ -73,11 +73,11 @@ final class PlatformKafkaTest extends TestCase
     /**
      * @dataProvider strangers
      */
-    public function testNobodyConnects(KafkaConfig $config): void
+    public function testNobodyConnects(KafkaConfig $kafkaConfig): void
     {
         $this->expectException(BrokerUnavailable::class);
 
-        (new RdKafkaBrokerProbe($config, self::conf()))->check();
+        (new RdKafkaBrokerProbe($kafkaConfig, $this->conf()))->check();
     }
 
     /**
@@ -123,14 +123,14 @@ final class PlatformKafkaTest extends TestCase
         );
     }
 
-    private static function conf(): RdKafkaConf
+    private function conf(): RdKafkaConf
     {
         return new RdKafkaConf(new NullLogger());
     }
 
     private function publisher(): RdKafkaPublisher
     {
-        return new RdKafkaPublisher(self::config(), self::conf());
+        return new RdKafkaPublisher(self::config(), $this->conf());
     }
 
     private function poll(
@@ -138,14 +138,14 @@ final class PlatformKafkaTest extends TestCase
         string $topic,
         string $key
     ): ?KafkaRecord {
-        $source = (new RdKafkaSourceFactory(
+        $recordSource = (new RdKafkaSourceFactory(
             self::config(),
-            self::conf(),
+            $this->conf(),
             new NullLogger()
         ))->create($group, [$topic]);
         $deadline = time() + self::SECONDS;
         do {
-            $record = $source->poll(500);
+            $record = $recordSource->poll(500);
         } while ($record?->key !== $key && time() < $deadline);
 
         return $record;

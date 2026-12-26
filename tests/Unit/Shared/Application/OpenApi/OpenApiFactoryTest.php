@@ -20,18 +20,15 @@ final class OpenApiFactoryTest extends UnitTestCase
             ->__invoke(['spec_version' => '3.1'])
             ->getTags();
 
-        self::assertSame(
-            [
-                'Template example resource endpoints.',
-                'Runtime health-check endpoints.',
-                'Custom description',
-                null,
-            ],
-            array_map(
-                static fn (Tag $tag): ?string => $tag->getDescription(),
-                $tags
-            )
-        );
+        $this->assertSame([
+            'Template example resource endpoints.',
+            'Runtime health-check endpoints.',
+            'Custom description',
+            null,
+        ], array_map(
+            static fn (Tag $tag): ?string => $tag->getDescription(),
+            $tags
+        ));
     }
 
     private function createFactory(): OpenApiFactory

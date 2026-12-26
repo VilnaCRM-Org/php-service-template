@@ -17,5 +17,7 @@ abstract class BaseHealthCheckSubscriber implements EventSubscriberInterface
         return [HealthCheckEvent::class => 'onHealthCheck'];
     }
 
-    abstract public function onHealthCheck(HealthCheckEvent $event): void;
+    abstract public function onHealthCheck(
+        HealthCheckEvent $healthCheckEvent
+    ): void;
 }

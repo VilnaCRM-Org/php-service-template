@@ -9,13 +9,15 @@ use App\Shared\Infrastructure\Bus\Event\EventNotRegisteredException;
 use App\Shared\Infrastructure\Bus\Event\InMemorySymfonyEventBus;
 use App\Shared\Infrastructure\Bus\MessageBusFactory;
 use App\Tests\Unit\UnitTestCase;
+use PHPUnit\Framework\MockObject\MockObject;
+use RuntimeException;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\Exception\NoHandlerForMessageException;
 use Symfony\Component\Messenger\MessageBus;
 
 final class InMemorySymfonyEventBusTest extends UnitTestCase
 {
-    private MessageBusFactory $messageBusFactory;
+    private MockObject $messageBusFactory;
 
     /**
      * @var array<DomainEvent>
@@ -40,14 +42,14 @@ final class InMemorySymfonyEventBusTest extends UnitTestCase
             ->willThrowException(new NoHandlerForMessageException());
         $this->messageBusFactory->method('create')
             ->willReturn($messageBus);
-        $eventBus = new InMemorySymfonyEventBus(
+        $inMemorySymfonyEventBus = new InMemorySymfonyEventBus(
             $this->messageBusFactory,
             $this->eventSubscribers
         );
 
         $this->expectException(EventNotRegisteredException::class);
 
-        $eventBus->publish($event);
+        $inMemorySymfonyEventBus->publish($event);
     }
 
     public function testDispatchWithHandlerFailedException(): void
@@ -61,14 +63,14 @@ final class InMemorySymfonyEventBusTest extends UnitTestCase
             );
         $this->messageBusFactory->method('create')
             ->willReturn($messageBus);
-        $eventBus = new InMemorySymfonyEventBus(
+        $inMemorySymfonyEventBus = new InMemorySymfonyEventBus(
             $this->messageBusFactory,
             $this->eventSubscribers
         );
 
         $this->expectException(HandlerFailedException::class);
 
-        $eventBus->publish($event);
+        $inMemorySymfonyEventBus->publish($event);
     }
 
     public function testDispatchWithThrowable(): void
@@ -77,16 +79,16 @@ final class InMemorySymfonyEventBusTest extends UnitTestCase
         $messageBus = $this->createMock(MessageBus::class);
         $messageBus->expects($this->once())
             ->method('dispatch')
-            ->willThrowException(new \RuntimeException());
+            ->willThrowException(new RuntimeException());
         $this->messageBusFactory->method('create')
             ->willReturn($messageBus);
-        $eventBus = new InMemorySymfonyEventBus(
+        $inMemorySymfonyEventBus = new InMemorySymfonyEventBus(
             $this->messageBusFactory,
             $this->eventSubscribers
         );
 
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(RuntimeException::class);
 
-        $eventBus->publish($event);
+        $inMemorySymfonyEventBus->publish($event);
     }
 }

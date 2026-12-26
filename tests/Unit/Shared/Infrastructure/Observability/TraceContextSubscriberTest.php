@@ -16,11 +16,13 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 final class TraceContextSubscriberTest extends UnitTestCase
 {
     private const TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736';
+
     private const PARENT = <<<'HEADER'
         00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
         HEADER;
 
     private TraceContext $trace;
+
     private TraceContextSubscriber $subscriber;
 
     protected function setUp(): void
@@ -72,6 +74,7 @@ final class TraceContextSubscriberTest extends UnitTestCase
     {
         $request = new Request();
         $request->headers->set('traceparent', self::PARENT);
+
         $kernel = $this->createMock(HttpKernelInterface::class);
 
         $this->subscriber->onRequest(

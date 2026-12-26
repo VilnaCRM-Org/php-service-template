@@ -19,13 +19,16 @@ use VilnaCRM\MessengerKafka\Outbox\OutboxWriter;
 final class OutboxEventBusTest extends UnitTestCase
 {
     private const EVENT_ID = '0192f3a0-7c00-7000-8000-000000000001';
+
     private const TOPICS = [
         'thing.changed' => 'template.events.v1',
         'thing.seen' => 'template.events.v1',
     ];
 
-    private EventBusInterface|MockObject $subscribers;
-    private Connection|MockObject $connection;
+    private MockObject $subscribers;
+
+    private MockObject $connection;
+
     private PublishedTestEvent $event;
 
     protected function setUp(): void
@@ -66,7 +69,7 @@ final class OutboxEventBusTest extends UnitTestCase
             'type' => 'thing.changed',
             'occurredAt' => '2026-11-14T10:00:00Z',
             'data' => ['thingId' => 'thing'],
-        ], json_decode($rows[0][4], true));
+        ], json_decode((string) $rows[0][4], true));
     }
 
     public function testAnEventForOtherServicesNeedsNoSubscriber(): void
@@ -100,8 +103,8 @@ final class OutboxEventBusTest extends UnitTestCase
 
     public function testAnEventThatASubscriberRaisedStillNeedsItsOwn(): void
     {
-        $raised = new InternalTestEvent(self::EVENT_ID, null);
-        $this->withoutSubscriber($raised);
+        $internalTestEvent = new InternalTestEvent(self::EVENT_ID, null);
+        $this->withoutSubscriber($internalTestEvent);
 
         $this->expectException(EventNotRegisteredException::class);
         $this->expectExceptionMessage(InternalTestEvent::class);
@@ -118,10 +121,10 @@ final class OutboxEventBusTest extends UnitTestCase
             ->publish(new InternalTestEvent(self::EVENT_ID, null));
     }
 
-    private function withoutSubscriber(DomainEvent $missing): void
+    private function withoutSubscriber(DomainEvent $domainEvent): void
     {
         $this->subscribers->method('publish')->willThrowException(
-            new EventNotRegisteredException($missing)
+            new EventNotRegisteredException($domainEvent)
         );
     }
 

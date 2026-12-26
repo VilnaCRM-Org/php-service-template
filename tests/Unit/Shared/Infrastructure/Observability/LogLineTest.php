@@ -8,23 +8,31 @@ use App\Shared\Infrastructure\Observability\LogContextProcessor;
 use App\Shared\Infrastructure\Observability\ScrubbingJsonFormatter;
 use App\Shared\Infrastructure\Observability\TraceContext;
 use App\Tests\Unit\UnitTestCase;
+use DateTimeImmutable;
+use JsonSerializable;
+use LogicException;
 use Monolog\Level;
 use Monolog\LogRecord;
+use RuntimeException;
 
 final class LogLineTest extends UnitTestCase
 {
     public function testSaysWhereALineIsFrom(): void
     {
-        $trace = new TraceContext();
-        $processor = new LogContextProcessor($trace, 'core', 'test');
-        $line = $this->line($processor($this->record('started', [])));
+        $traceContext = new TraceContext();
+        $logContextProcessor = new LogContextProcessor(
+            $traceContext,
+            'core',
+            'test'
+        );
+        $line = $this->line($logContextProcessor($this->record('started', [])));
 
         $this->assertSame('started', $line['message']);
         $this->assertSame([
             'service' => 'core',
             'env' => 'test',
-            'trace_id' => $trace->traceId(),
-            'span_id' => $trace->spanId(),
+            'trace_id' => $traceContext->traceId(),
+            'span_id' => $traceContext->spanId(),
         ], $line['extra']);
     }
 
@@ -49,9 +57,17 @@ final class LogLineTest extends UnitTestCase
 
     public function testScrubsTheMessagesOfAnExceptionAndOfThoseBeforeIt(): void
     {
-        $first = new \RuntimeException('no route to jane@example.com');
-        $exception = new \LogicException('password=hunter2', 0, $first);
-        $line = $this->line($this->record('m', ['exception' => $exception]));
+        $runtimeException = new RuntimeException(
+            'no route to jane@example.com'
+        );
+        $logicException = new LogicException(
+            'password=hunter2',
+            0,
+            $runtimeException
+        );
+        $line = $this->line(
+            $this->record('m', ['exception' => $logicException])
+        );
         $logged = $line['context']['exception'];
 
         $this->assertSame('password=[redacted]', $logged['message']);
@@ -223,7 +239,7 @@ final class LogLineTest extends UnitTestCase
 
     public function testAValueThatIsNoJsonDoesNotBreakTheRequest(): void
     {
-        $value = $this->createMock(\JsonSerializable::class);
+        $value = $this->createMock(JsonSerializable::class);
         $value->method('jsonSerialize')->willReturn(NAN);
         $line = $this->line($this->record('m', ['value' => $value]));
 
@@ -242,7 +258,7 @@ final class LogLineTest extends UnitTestCase
      */
     private function record(string $message, array $context): LogRecord
     {
-        $now = new \DateTimeImmutable();
+        $now = new DateTimeImmutable();
 
         return new LogRecord($now, 'app', Level::Info, $message, $context);
     }
@@ -250,13 +266,13 @@ final class LogLineTest extends UnitTestCase
     /**
      * @return array<string, array|int|string>
      */
-    private function line(LogRecord $record): array
+    private function line(LogRecord $logRecord): array
     {
-        $formatter = new ScrubbingJsonFormatter(
+        $scrubbingJsonFormatter = new ScrubbingJsonFormatter(
             ignoreEmptyContextAndExtra: true,
             includeStacktraces: true
         );
-        $line = $formatter->format($record);
+        $line = $scrubbingJsonFormatter->format($logRecord);
         $this->assertStringEndsWith("}\n", $line);
 
         return json_decode($line, true, 512, JSON_THROW_ON_ERROR);

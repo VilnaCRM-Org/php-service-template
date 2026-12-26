@@ -8,11 +8,13 @@ use App\Shared\Domain\Factory\UuidFactoryInterface;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\Shared\Infrastructure\Transformer\UuidTransformer;
 use App\Tests\Unit\UnitTestCase;
+use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Uid\AbstractUid;
 
 final class UuidTransformerTest extends UnitTestCase
 {
-    private UuidFactoryInterface $uuidFactory;
+    private MockObject $uuidFactory;
+
     private UuidTransformer $uuidTransformer;
 
     protected function setUp(): void
@@ -35,10 +37,10 @@ final class UuidTransformerTest extends UnitTestCase
             ->with($uuidString)
             ->willReturn($expectedUuid);
 
-        $result = $this->uuidTransformer
+        $uuid = $this->uuidTransformer
             ->transformFromSymfonyUuid($symfonyUuid);
 
-        $this->assertSame($expectedUuid, $result);
+        $this->assertSame($expectedUuid, $uuid);
     }
 
     public function testTransformFromString(): void
@@ -51,8 +53,8 @@ final class UuidTransformerTest extends UnitTestCase
             ->with($uuidString)
             ->willReturn($expectedUuid);
 
-        $result = $this->uuidTransformer->transformFromString($uuidString);
+        $uuid = $this->uuidTransformer->transformFromString($uuidString);
 
-        $this->assertSame($expectedUuid, $result);
+        $this->assertSame($expectedUuid, $uuid);
     }
 }

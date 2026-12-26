@@ -17,9 +17,9 @@ final class MessageBusFactoryTest extends UnitTestCase
     {
         $commandHandlers = [];
 
-        $factory = new MessageBusFactory();
+        $messageBusFactory = new MessageBusFactory();
 
-        $messageBus = $factory->create($commandHandlers);
+        $messageBus = $messageBusFactory->create($commandHandlers);
         $expectedMessageBus = new MessageBus(
             [
                 new HandleMessageMiddleware(

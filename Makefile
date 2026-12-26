@@ -94,10 +94,8 @@ phpcsfixer: ## A tool to automatically fix PHP Coding Standards issues
 composer-validate: ## The validate command validates a given composer.json and composer.lock
 	$(COMPOSER) validate
 
-# The release bot writes the version into composer.json and not the hash into composer.lock, which
-# `composer validate` refuses. The dry run fails when the lock misses a requirement, and that counts.
 composer-lock-check: ## Check that composer.json is valid and that composer.lock satisfies it
-	$(COMPOSER) validate --no-check-lock
+	$(COMPOSER) validate
 	$(COMPOSER) install --dry-run --no-interaction --no-scripts
 
 check-requirements: ## Checks requirements for running Symfony and gives useful recommendations to optimize PHP for Symfony.
@@ -138,8 +136,9 @@ behat: ## A php framework for autotesting business expectations
 rector-apply: ## Apply Rector transformations to the codebase
 	$(EXEC_ENV) env RECTOR_MODE=dev $(RECTOR) process --ansi --config=rector.php
 
-rector-ci: ## Run Rector in CI mode (dry-run, no diffs)
-	$(EXEC_ENV) $(RECTOR) process --dry-run --ansi --no-progress-bar --no-diffs --config=rector.php
+# Not with --no-diffs: Rector 2 then finds no change and always passes.
+rector-ci: ## Check that Rector has nothing to change
+	$(EXEC_ENV) $(RECTOR) process --dry-run --ansi --no-progress-bar --config=rector.php
 
 integration-tests: ## Run integration tests
 	$(EXEC_ENV) $(PHPUNIT) --testsuite=Integration
@@ -376,6 +375,7 @@ ci-static-analysis:
 	@$(MAKE) check-requirements
 	@$(MAKE) check-security
 	@$(MAKE) validate-configuration
+	@$(MAKE) rector-ci
 	@$(MAKE) psalm
 	@$(MAKE) psalm-security
 

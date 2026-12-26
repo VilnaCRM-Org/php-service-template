@@ -29,8 +29,24 @@ user="$(sed -nE 's/^USER ([^ ]+).*/\1/p' <<< "$history" | head -n 1)"
 [[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the user must be a number other than 0, got '$user'"
 echo "ok  runs as $user"
 
-# The variables of the image hold no credential, not even a sample.
-if grep -iE '^(.*#\(nop\) *)?ENV .*(secret|password|token|_url|_dsn)[^= ]*=' <<< "$history"; then
+# The history is only text, so ask the image too.
+user="$(docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc 'echo "$(id -u):$(id -g)"')"
+[[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the image starts as $user"
+
+# The variables of the image hold no credential, not even a sample. This prints names, never values.
+credential='secret|passw|passphrase|[._-]pass$|token|credential|(api|access|private)[._-]?key|[._-](url|dsn)'
+# A registry shows the history too, also the variables that a later layer took away.
+names="$(sed -nE 's/^(.*#\(nop\) *)?ENV / /p' <<< "$history" | grep -oE ' [A-Za-z0-9_.-]+=' | tr -d ' =' || true)"
+[ -n "$names" ] || fail "the history of the image names no variables"
+if grep -iE "$credential" <<< "$names"; then
+  fail "a variable above, from the history of the image, looks like a credential"
+fi
+names="$(docker run --rm --entrypoint php "${restricted[@]}" "$image" -r '
+  foreach (explode("\0", file_get_contents("/proc/self/environ")) as $variable) {
+      echo explode("=", $variable)[0], "\n";
+  }')"
+grep -qx PATH <<< "$names" || fail "the variables of the image cannot be read"
+if grep -iE "$credential" <<< "$names"; then
   fail "a variable above looks like a credential"
 fi
 

@@ -15,11 +15,17 @@ final class EventNotRegisteredExceptionTest extends UnitTestCase
         $event = $this->createMock(DomainEvent::class);
         $eventClass = $event::class;
 
-        $exception = new EventNotRegisteredException($event);
+        $eventNotRegisteredException = new EventNotRegisteredException($event);
 
         $expectedMessage =
-            "The event <{$eventClass}> hasn't an event handler associated";
-        $this->assertEquals($expectedMessage, $exception->getMessage());
-        $this->assertSame($event, $exception->event);
+            sprintf(
+                "The event <%s> hasn't an event handler associated",
+                $eventClass
+            );
+        $this->assertSame(
+            $expectedMessage,
+            $eventNotRegisteredException->getMessage()
+        );
+        $this->assertSame($event, $eventNotRegisteredException->event);
     }
 }

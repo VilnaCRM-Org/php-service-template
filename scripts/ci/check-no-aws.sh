@@ -9,7 +9,7 @@ cd "${PROJECT_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 # `ecr` is a word of its own, so APP_SECRET is no finding. The lock file of pnpm has hashes with any letters.
 pattern='sqs|localstack|aws/aws-sdk|\bAws\\|\bAWS_|amazonaws|cloudwatch|\becr\b|aws-actions'
 # EMF as a word or as a part of a name, but not the letters in `itemFactory`.
-pattern+='|\bemf(\b|_)|_emf(\b|_)|(?-i:((?<![A-Z])EMF|Emf)(?![a-z]))'
+pattern+='|\bemfs?(\b|_)|_emfs?(\b|_)|(?-i:\bemf(?=[A-Z0-9])|(?<![A-Z])EMF(?![a-z])|\bAWSEMF|Emfs?(?![a-z]))'
 paths=()
 for path in .github/workflows Dockerfile bin composer.json config deploy docker-compose*.yml .env .env.test features \
   infrastructure Makefile packages scripts src templates tests workspace.dsl README.md docs; do

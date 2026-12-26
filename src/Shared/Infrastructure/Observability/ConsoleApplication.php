@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Observability;
 
+use DateTimeImmutable;
 use Monolog\Level;
 use Monolog\LogRecord;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Throwable;
 
 /**
  * Symfony prints an exception that ends a command as plain text, with all that its messages
@@ -28,37 +30,37 @@ final class ConsoleApplication extends Application
     }
 
     public function renderThrowable(
-        \Throwable $e,
+        Throwable $throwable,
         OutputInterface $output
     ): void {
         match ($this->getKernel()->getEnvironment()) {
-            'prod' => $this->doRenderThrowable($e, $output),
-            default => parent::renderThrowable($e, $output),
+            'prod' => $this->doRenderThrowable($throwable, $output),
+            default => parent::renderThrowable($throwable, $output),
         };
     }
 
     protected function doRenderThrowable(
-        \Throwable $e,
+        Throwable $throwable,
         OutputInterface $output
     ): void {
         match ($this->getKernel()->getEnvironment()) {
             'prod' => $output->write(
-                $this->line($e),
+                $this->line($throwable),
                 false,
                 OutputInterface::OUTPUT_RAW | OutputInterface::VERBOSITY_QUIET
             ),
-            default => parent::doRenderThrowable($e, $output),
+            default => parent::doRenderThrowable($throwable, $output),
         };
     }
 
-    private function line(\Throwable $exception): string
+    private function line(Throwable $throwable): string
     {
         return (new ScrubbingJsonFormatter())->format(new LogRecord(
-            new \DateTimeImmutable(),
+            new DateTimeImmutable(),
             'console',
             Level::Critical,
             'A command failed.',
-            ['exception' => $exception],
+            ['exception' => $throwable],
             $this->origin
         ));
     }
