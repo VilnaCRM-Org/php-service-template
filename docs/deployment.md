@@ -227,9 +227,8 @@ merged.
 6. **Valkey.** With `cache.secret`: a user of the cache in `platform/addons/valkey/values.yaml` with the keys
    `<CACHE_PREFIX>:*`, and the authority in `authorities.valkey`.
 7. **Origin of a release.** `scripts/_release_origin.py` needs the first reviewed commit of the service in
-   `BASELINES` and its mergers in `MERGERS`. It knows the version line of `package.json`, and with 910
-   those of `Cargo.toml` and `Cargo.lock`, but `autorelease.yml` writes the version into `composer.json`.
-   That line must be accepted too, else each release after the first changelog is refused. `release-pr.yml` has a fixed list of services; 910 adds
+   `BASELINES` and its mergers in `MERGERS`. A release commit of this template changes only `CHANGELOG.md`:
+   the version is in the tag. `release-pr.yml` has a fixed list of services; 910 adds
    four, any other service needs its entry.
 8. **Observability.** The namespace has to be in `watch`, `watchNamespaces`, `targets`, `workloads`,
    `metrics.clients` (which replaces the list of the base values, so keep `argo-rollouts` in it),

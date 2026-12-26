@@ -138,6 +138,5 @@
     "symfony/phpunit-bridge": "7.4.*",
     "vimeo/psalm": "*",
     "weirdan/doctrine-psalm-plugin": "^2.5"
-  },
-  "version": "1.12.0"
+  }
 }

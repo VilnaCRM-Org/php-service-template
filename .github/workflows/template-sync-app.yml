@@ -37,7 +37,9 @@ jobs:
       - name: actions-template-sync
         uses: AndreasAugustin/actions-template-sync@6e1d0089686f8940604fc15baae62367bf6ee860 # v2.6.0
         with:
-          github_token: ${{ steps.generate_token.outputs.token }}
+          # The push and the pull request use the token of the target, which defaults to the token of the job.
+          source_gh_token: ${{ steps.generate_token.outputs.token }}
+          target_gh_token: ${{ steps.generate_token.outputs.token }}
           source_repo_path: VilnaCRM-Org/php-service-template
           upstream_branch: main
           pr_labels: template_sync

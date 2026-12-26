@@ -29,8 +29,14 @@ user="$(sed -nE 's/^USER ([^ ]+).*/\1/p' <<< "$history" | head -n 1)"
 [[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the user must be a number other than 0, got '$user'"
 echo "ok  runs as $user"
 
-# The variables of the image hold no credential, not even a sample.
-if grep -iE '^(.*#\(nop\) *)?ENV .*(secret|password|token|_url|_dsn)[^= ]*=' <<< "$history"; then
+# The history is only text, so ask the image too.
+user="$(docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc 'echo "$(id -u):$(id -g)"')"
+[[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the image starts as $user"
+
+# The variables of the image hold no credential, not even a sample. This prints names, never values.
+names="$(docker run --rm --entrypoint php "${restricted[@]}" "$image" -r 'echo implode("\n", array_keys(getenv()));')"
+grep -qx PATH <<< "$names" || fail "the variables of the image cannot be read"
+if grep -iE 'secret|password|token|_url|_dsn' <<< "$names"; then
   fail "a variable above looks like a credential"
 fi
 

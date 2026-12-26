@@ -259,7 +259,8 @@ PYTHON
 
 @test "code for AWS fails" {
   for line in 'use Aws\Sqs\SqsClient;' 'AWS_REGION' 'localstack' 'amazonaws.com' 'ecr' 'EMF' \
-    'final class SystemEmfTimestampProvider {}' 'class EMFLogger {}' 'write_emf_line'; do
+    'final class SystemEmfTimestampProvider {}' 'class EMFLogger {}' 'write_emf_line' \
+    '$emfPayload' 'AWSEMFLogger' 'emfs'; do
     printf '<?php\n// %s\n' "$line" > "$PROJECT_ROOT/src/Shared/Aws.php"
     run "$checks/check-no-aws.sh"
     assert_failure

@@ -60,7 +60,9 @@ jobs:
       - name: actions-template-sync
         uses: AndreasAugustin/actions-template-sync@v2
         with:
-          github_token: ${{ steps.generate_token.outputs.token }}
+          # The push and the pull request use the token of the target, which defaults to the token of the job.
+          source_gh_token: ${{ steps.generate_token.outputs.token }}
+          target_gh_token: ${{ steps.generate_token.outputs.token }}
           source_repo_path: <owner/repo>
           upstream_branch: <target_branch> # defaults to main
           pr_labels: <label1>,<label2>[,...] # optional, no default
