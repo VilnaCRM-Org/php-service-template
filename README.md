@@ -31,7 +31,7 @@ This repository is intended for services that need operational discipline, not j
 
 - `FrankenPHP` serves the application directly, reducing local and CI drift versus split reverse-proxy and PHP-FPM setups
 - `Psalm`, `Psalm security`, `PHPMD`, `PHPInsights`, `Deptrac`, `Infection`, `PHPUnit`, `Behat`, `Bats`, K6, Spectral, OpenAPI Diff, and Schemathesis are part of the repository workflow
-- Pull requests skip the full Bats suite and the mutation tests. `.github/workflows/nightly.yml` runs both on `main` every night; a failure opens an issue. Run `make bats` or `make infection` yourself when you change what they test
+- Pull requests skip the full Bats suite and the mutation tests of the application. `.github/workflows/nightly.yml` runs both on `main` every night; a failure opens an issue. Run `make bats` or `make infection` yourself when you change what they test
 - `workspace.dsl` and Structurizr keep architecture visible and reviewable
 - Contract artifacts are generated, versioned, and checked for backward compatibility
 - The repo is designed to be synchronized into downstream services so improvements land across the platform consistently

@@ -2,7 +2,7 @@ name: pull request checks
 
 # Checks that need the same started application share a job: starting it takes longer than most of them.
 # Each has its own step, and a failed step does not stop the next ones. The full Bats suite and the
-# mutation tests are in nightly.yml.
+# mutation tests of the application are in nightly.yml.
 on:
   pull_request:
     branches: [main]
