@@ -31,6 +31,7 @@ make composer-validate
 make check-requirements
 make check-security
 make phpcsfixer
+make rector-ci
 make psalm
 make psalm-security
 make phpinsights

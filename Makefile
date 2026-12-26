@@ -375,6 +375,7 @@ ci-static-analysis:
 	@$(MAKE) check-requirements
 	@$(MAKE) check-security
 	@$(MAKE) validate-configuration
+	@$(MAKE) rector-ci
 	@$(MAKE) psalm
 	@$(MAKE) psalm-security
 

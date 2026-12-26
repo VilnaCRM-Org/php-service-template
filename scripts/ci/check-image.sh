@@ -34,9 +34,12 @@ user="$(docker run --rm --entrypoint sh "${restricted[@]}" "$image" -euc 'echo "
 [[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the image starts as $user"
 
 # The variables of the image hold no credential, not even a sample. This prints names, never values.
-names="$(docker run --rm --entrypoint php "${restricted[@]}" "$image" -r 'echo implode("\n", array_keys(getenv()));')"
+names="$(docker run --rm --entrypoint php "${restricted[@]}" "$image" -r '
+  foreach (explode("\0", file_get_contents("/proc/self/environ")) as $variable) {
+      echo explode("=", $variable)[0], "\n";
+  }')"
 grep -qx PATH <<< "$names" || fail "the variables of the image cannot be read"
-if grep -iE 'secret|password|token|_url|_dsn' <<< "$names"; then
+if grep -iE 'secret|passw|passphrase|_pass$|token|credential|(api|access|private)_?key|_url|_dsn' <<< "$names"; then
   fail "a variable above looks like a credential"
 fi
 

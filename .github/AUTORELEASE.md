@@ -24,6 +24,8 @@ Speed: Automation speeds up the process of releasing and deploying software, whi
 
 The auto-release process uses [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) to determine semantic versioning updates automatically. The type of commit message defines whether the version will be updated as a **PATCH**, **MINOR**, or **MAJOR** release.
 
+The last tag `v*` on `main` has the current version. Without such a tag the first release is `0.1.0`. Do not write a version into `composer.json`: the release ignores it, and it makes `composer.lock` stale.
+
 ### Version Update Rules
 
 1. **PATCH**: Incremented for bug fixes.
