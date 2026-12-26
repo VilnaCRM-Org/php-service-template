@@ -21,6 +21,7 @@ moved to Rust. Where the code differs from it, this list says what is right and 
 | ADR-T9: Valkey in Compose | Only for `make platform-tests`, with TLS, logins and Sentinel | A local cache in files is enough; Valkey is optional (`cache.secret`) |
 | PT-FR-20: Valkey standalone | Also through Sentinel, with a private authority | The platform runs it so in prod (902) |
 | FR-45: the template ships a placeholder `release.yaml` | None; the service adds it with its own name | `service-ci.yml` refuses every later change of the file by a person, so a renamed one could never be merged |
+| Assumption A6: E13 leaves the load tests on AWS alone | They are removed | The platform has no AWS, and `check-no-aws.sh` would refuse them |
 | T13.7.2: values for a smoke Job | None | `contentSmoke` (926) needs a page with a text, and the template has none |
 | PT-FR-15: kubeconform in CI | The admission rules of the platform, in `make test-chart` | The website; they check more than the shape |
 | T24.4.3: a CI run with a broken arm64 `rdkafka` | Tried on amd64, by hand: `check-image.sh` fails with "PHP lacks rdkafka" | The arm64 job runs the same script. A pull request only to turn CI red is still to do |

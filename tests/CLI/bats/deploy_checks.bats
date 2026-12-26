@@ -109,14 +109,14 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
 }
 
 @test "a transport that creates its topics fails" {
-  sed -i 's/          topic_prefix: template/&\n          auto_setup: true/' "$PROJECT_ROOT/config/packages/messenger.yaml"
+  sed -i 's/          topic_prefix: .*/&\n          auto_setup: true/' "$PROJECT_ROOT/config/packages/messenger.yaml"
   run "$checks/check-kafka-config.sh"
   assert_failure
   assert_output --partial 'auto_setup is on'
 }
 
 @test "auto_setup in capitals fails" {
-  sed -i 's/          topic_prefix: template/&\n          auto_setup: True/' "$PROJECT_ROOT/config/packages/messenger.yaml"
+  sed -i 's/          topic_prefix: .*/&\n          auto_setup: True/' "$PROJECT_ROOT/config/packages/messenger.yaml"
   run "$checks/check-kafka-config.sh"
   assert_failure
   assert_output --partial 'auto_setup is on'
@@ -129,24 +129,24 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
 }
 
 @test "auto_setup fails without the other files too" {
-  sed -i 's/          topic_prefix: template/&\n          auto_setup: true/' "$PROJECT_ROOT/config/packages/messenger.yaml"
+  sed -i 's/          topic_prefix: .*/&\n          auto_setup: true/' "$PROJECT_ROOT/config/packages/messenger.yaml"
   rm "$PROJECT_ROOT/.env.test"
   run "$checks/check-kafka-config.sh"
   assert_failure
 }
 
 @test "an own topic that is not declared fails" {
-  sed -i 's/topic: template.events.v1$/topic: template.other.v1/' "$PROJECT_ROOT/config/packages/messenger.yaml"
+  sed -i -E 's/( topic: [a-z0-9-]+)\.events\.v1$/\1.other.v1/' "$PROJECT_ROOT/config/packages/messenger.yaml"
   run "$checks/check-kafka-config.sh"
   assert_failure
-  assert_output --partial 'template.other.v1'
+  assert_output --partial '.other.v1'
 }
 
 @test "a topic without its dead letters fails" {
   sed -i '/events.v1.dlq/,$d' "$PROJECT_ROOT/deploy/kafka/topics.yaml"
   run "$checks/check-kafka-config.sh"
   assert_failure
-  assert_output --partial 'template.events.v1.dlq must exist'
+  assert_output --partial '.events.v1.dlq must exist'
 }
 
 @test "a service without the verify declaration fails" {
@@ -209,7 +209,7 @@ $this->addSql("ALTER TABLE a DROP COLUMN b");'
 @test "release.yaml is the placeholder of the service or a release" {
   file="$PROJECT_ROOT/deploy/chart/release.yaml"
   printf '%s\n' '# Written only by release-pr.yml of bootstrap-infrastructure. Do not edit.' \
-    'schemaVersion: 1' 'service: php-service-template' > "$file"
+    'schemaVersion: 1' "service: $(sed -n 's/^name: //p' "$PROJECT_ROOT/deploy/chart/Chart.yaml")" > "$file"
   run "$checks/check-release.sh"
   assert_success
 
@@ -259,7 +259,7 @@ PYTHON
 
 @test "code for AWS fails" {
   for line in 'use Aws\Sqs\SqsClient;' 'AWS_REGION' 'localstack' 'amazonaws.com' 'ecr' 'EMF' \
-    'final class SystemEmfTimestampProvider {}'; do
+    'final class SystemEmfTimestampProvider {}' 'class EMFLogger {}' 'write_emf_line'; do
     printf '<?php\n// %s\n' "$line" > "$PROJECT_ROOT/src/Shared/Aws.php"
     run "$checks/check-no-aws.sh"
     assert_failure
@@ -267,7 +267,7 @@ PYTHON
 }
 
 @test "a word that only contains the letters of an AWS name passes" {
-  printf '<?php\n// APP_SECRET, secret, laws, decrypt\n' > "$PROJECT_ROOT/src/Shared/Words.php"
+  printf '<?php\n// APP_SECRET, laws, decrypt, OrderItemFactory, filesystemFactory, itemFields, SystemFailure\n' > "$PROJECT_ROOT/src/Shared/Words.php"
   run "$checks/check-no-aws.sh"
   assert_success
 }

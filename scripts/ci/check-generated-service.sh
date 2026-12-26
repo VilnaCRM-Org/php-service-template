@@ -6,6 +6,11 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+# A service has this script too. It has its own name already, and its checks run on itself.
+grep -qx 'name: php-service-template' deploy/chart/Chart.yaml || {
+  echo "check-generated-service: passed, this is not the template"
+  exit 0
+}
 name=orders-service
 context=orders
 workdir="$(mktemp -d)"
@@ -31,7 +36,7 @@ printf '%s\n' '# Written only by release-pr.yml of bootstrap-infrastructure. Do 
 
 # These run in the service too, so they must not know the name or the topics of the template.
 ! grep -rnE 'php[-_]service[-_]template|\btemplate\.[a-z]+\.v[0-9]' tests/Platform packages/messenger-kafka/tests/Integration \
-  scripts/ci/package-consumer scripts/ci/check-image.sh infrastructure/docker || {
+  tests/CLI/bats/deploy_checks.bats scripts/ci/package-consumer scripts/ci/check-image.sh infrastructure/docker || {
   echo "check-generated-service: the tests above only pass in the template" >&2
   exit 1
 }
@@ -41,5 +46,5 @@ git init --quiet --initial-branch=main
 git add --all
 git -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=check -c user.email=check@example.com \
   commit --quiet --message "a new service"
-make check-deploy test-chart
+make check-deploy test-chart check-generated-service
 echo "check-generated-service: passed"

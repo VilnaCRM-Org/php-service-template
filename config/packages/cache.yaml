@@ -1,4 +1,4 @@
 framework:
   cache:
-    # Valkey when CACHE_DSN is set, for example redis://valkey:6379, else files.
+    # Valkey when CACHE_DSN is set, for example rediss://user:password@valkey:6379, else files.
     app: app.cache.adapter

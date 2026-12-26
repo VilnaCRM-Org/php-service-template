@@ -218,7 +218,9 @@ merged.
 
    The service then moves `deploy/kafka/topics.yaml` (with `retention.ms` below `config`, as text) and
    `deploy/kafka/access.yaml` below `vilna-service.kafka`, and the owner seals the password twice, for `kafka`
-   and for the service. For `kafka-ca` follow 902; `docs/backend-launch.md` in 910 still names the replicator.
+   and for the service. A second Application
+   of Argo CD, `<service>-kafka`, creates the topics; without it a service with `kafka: true` cannot be deployed
+   (902, `docs/kafka.md`, "Turn it on"). For `kafka-ca` follow 902; `docs/backend-launch.md` in 910 still names the replicator.
 5. **Library chart.** This chart uses 0.8.0, the newest release. 905 makes 0.8.1 and 910 makes 0.10.0, but 902 and
    [926](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/926) both make 0.9.0 with other contents:
    one of them needs a new number, and so do the rules that both add under the same names.
@@ -240,7 +242,8 @@ merged.
    way to read the released commit of a service that has no public host.
 10. **Tests of a release.** `deployed-verify.yml` (926) reads the released commit in the same way, and its
     runners reach only the hosts in `SITES`. Behind the gateway it needs a public path of the gateway to the
-    service, or a runner in the cluster. After some green releases `DEPLOYED_VERIFY_REQUIRED` there names the
+    service, or a runner in the cluster. Cloudflare also refused the runners of GitHub with 403 (926,
+    `docs/test-gates.md`). After some green releases `DEPLOYED_VERIFY_REQUIRED` there names the
     service; before that a promotion does not wait for the suites.
 
 ### Quota

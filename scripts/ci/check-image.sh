@@ -23,13 +23,14 @@ fail() {
   exit 1
 }
 
-user="$(docker image inspect "$image" --format '{{.Config.User}}')"
+history="$(docker history --no-trunc --format '{{.CreatedBy}}' "$image")"
+# The newest line comes first.
+user="$(sed -nE 's/^USER ([^ ]+).*/\1/p' <<< "$history" | head -n 1)"
 [[ "$user" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || fail "the user must be a number other than 0, got '$user'"
 echo "ok  runs as $user"
 
 # The variables of the image hold no credential, not even a sample.
-if docker image inspect "$image" --format '{{range .Config.Env}}{{println .}}{{end}}' |
-  grep -iE '^[^=]*(secret|password|token|_url|_dsn)[^=]*='; then
+if grep -iE '^(.*#\(nop\) *)?ENV .*(secret|password|token|_url|_dsn)[^= ]*=' <<< "$history"; then
   fail "a variable above looks like a credential"
 fi
 
@@ -131,7 +132,7 @@ if grep -q 'jane@example' <<< "$text"; then fail "a failed command writes person
 echo "ok  the console"
 
 docker stop --time 30 "$container" > /dev/null
-code="$(docker inspect "$container" --format '{{.State.ExitCode}}')"
+code="$(docker wait "$container")"
 [[ "$code" = 0 ]] || fail "SIGTERM ends the server with $code"
 echo "ok  SIGTERM"
 echo "check-image: passed"
