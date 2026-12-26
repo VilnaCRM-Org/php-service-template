@@ -18,6 +18,8 @@ jobs:
       - name: Setup Bats and bats libs
         uses: bats-core/bats-action@e424f8b8f722bf06a64acb1e10d8c437cd4170e6 # 2.0.0
         with:
+          # Without it the action asks the API of GitHub for the newest one, which refuses a busy runner.
+          bats-version: 1.14.0
           support-path: ${{ github.workspace }}/tests/CLI/bats/bats-support
           assert-path: ${{ github.workspace }}/tests/CLI/bats/bats-assert
 

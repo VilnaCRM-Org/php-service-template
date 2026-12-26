@@ -31,6 +31,7 @@ description: Reference the current protected quality gates for php-service-templ
 
 ```bash
 make phpcsfixer
+make rector-ci
 make psalm
 make psalm-security
 make phpinsights

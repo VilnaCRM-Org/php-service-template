@@ -39,7 +39,7 @@ names="$(docker run --rm --entrypoint php "${restricted[@]}" "$image" -r '
       echo explode("=", $variable)[0], "\n";
   }')"
 grep -qx PATH <<< "$names" || fail "the variables of the image cannot be read"
-if grep -iE 'secret|passw|passphrase|_pass$|token|credential|(api|access|private)_?key|_url|_dsn' <<< "$names"; then
+if grep -iE 'secret|passw|passphrase|[._-]pass$|token|credential|(api|access|private)[._-]?key|[._-](url|dsn)' <<< "$names"; then
   fail "a variable above looks like a credential"
 fi
 

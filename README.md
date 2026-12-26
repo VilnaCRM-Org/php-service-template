@@ -96,6 +96,8 @@ make start
 make install
 make setup-test-db
 make composer-validate
+make phpcsfixer
+make rector-ci
 make psalm
 make psalm-security
 make phpinsights

@@ -138,12 +138,17 @@ final class KafkaTest extends IntegrationTestCase
         $topics = [self::TOPIC];
         $idle = $this->sources(self::kafka())->create($this->group, $topics);
         $away = $this->sources(self::kafka(1000, 'localhost:1'))->create($this->group, $topics);
+        $this->publish(self::event($this->key));
+        // An empty answer before the first record only says that Kafka has not assigned the partitions yet.
+        $assigned = false;
         $deadline = time() + self::SECONDS;
-        while ($idle->poll(500) !== null && time() < $deadline) {
-            // The topic keeps the records of earlier runs.
-        }
+        do {
+            $record = $idle->poll(500);
+            $assigned = $assigned || $record?->key === $this->key;
+        } while ((!$assigned || $record !== null) && time() < $deadline);
 
-        self::assertNull($idle->poll(100));
+        self::assertTrue($assigned);
+        self::assertNull($record);
         $this->expectException(BrokerUnavailable::class);
         $away->poll(100);
     }
