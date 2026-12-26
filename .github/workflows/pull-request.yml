@@ -96,7 +96,7 @@ jobs:
         run: |
           make phpcsfixer rector-apply
           git diff --exit-code || {
-            echo "::error::Run 'make phpcsfixer rector-apply phpcsfixer' and commit the changes above."
+            echo "::error::Run 'make phpcsfixer rector-apply && make phpcsfixer' and commit the changes above."
             exit 1
           }
 

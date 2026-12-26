@@ -41,7 +41,7 @@ GH
 }
 
 @test "a failed nightly run opens one issue and updates the open one" {
-  echo '[{"number": 3, "title": "Another issue"}]' > "$ANSWER"
+  echo '[{"number": 3, "title": "The nightly run failed", "body": null}]' > "$ANSWER"
   run scripts/ci/nightly.sh report Bats=failure Infection=success
   assert_success
   assert_output 'nightly: opened an issue'
@@ -49,15 +49,16 @@ GH
   assert_output --partial 'api repos/acme/app/issues -f title=The nightly run failed'
   assert_output --partial 'https://github.com/acme/app/actions/runs/7'
   assert_output --partial '- Bats: failure'
+  assert_output --partial '<!-- nightly-run -->'
   refute_output --partial 'Infection'
 
-  echo '[{"number": 5, "title": "The nightly run failed"}]' > "$ANSWER"
+  echo '[{"number": 5, "title": "Renamed by somebody", "body": "text\n<!-- nightly-run -->"}]' > "$ANSWER"
   run scripts/ci/nightly.sh report Bats=success Infection=skipped
   assert_output 'nightly: updated issue 5'
 }
 
 @test "a green nightly run closes the issue" {
-  echo '[{"number": 5, "title": "The nightly run failed"}]' > "$ANSWER"
+  echo '[{"number": 5, "title": "Renamed by somebody", "body": "text\n<!-- nightly-run -->"}]' > "$ANSWER"
   run scripts/ci/nightly.sh report Bats=success Infection=success
   assert_success
   assert_output 'nightly: closed issue 5'

@@ -5,6 +5,8 @@
 set -euo pipefail
 
 title='The nightly run failed'
+# Finds the issue again when somebody gives it another title.
+marker='<!-- nightly-run -->'
 repo="repos/${GITHUB_REPOSITORY:?}"
 
 changes() {
@@ -25,7 +27,7 @@ report() {
   local issue result failed='' url="${GITHUB_SERVER_URL:?}/$GITHUB_REPOSITORY/actions/runs/${GITHUB_RUN_ID:?}"
   # Only an issue that this workflow opened itself.
   issue=$(gh api "$repo/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
-    --jq "[.[] | select(.title == \"$title\" and .pull_request == null) | .number][0] // empty")
+    --jq "[.[] | select(.pull_request == null and ((.body // \"\") | contains(\"$marker\"))) | .number][0] // empty")
 
   for result in "$@"; do
     [ "${result#*=}" = success ] || failed+="- ${result%%=*}: ${result#*=}"$'\n'
@@ -35,7 +37,7 @@ report() {
     gh api "$repo/issues/$issue/comments" -f body="$url"$'\n\n'"$failed" --silent
     echo "nightly: updated issue $issue"
   elif [ -n "$failed" ]; then
-    gh api "$repo/issues" -f title="$title" -f body="$url"$'\n\n'"$failed"$'\n''The next green run closes this issue.' --silent
+    gh api "$repo/issues" -f title="$title" -f body="$url"$'\n\n'"$failed"$'\n''The next green run closes this issue.'$'\n\n'"$marker" --silent
     echo 'nightly: opened an issue'
   elif [ -n "$issue" ]; then
     gh api "$repo/issues/$issue/comments" -f body="Green again: $url" --silent
