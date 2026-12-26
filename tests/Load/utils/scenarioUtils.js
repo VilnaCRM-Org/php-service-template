@@ -22,7 +22,7 @@ export default class ScenarioUtils {
       setupTimeout: this.setupTimeout,
       teardownTimeout: this.teardownTimeout,
       // Only the local stack signs its own certificate.
-      insecureSkipTLSVerify: !__ENV.SITE_URL,
+      insecureSkipTLSVerify: !this.utils.getEnv('SITE_URL'),
       scenarios: this.getScenarios(),
       thresholds: this.getThresholds(),
       batchPerHost: this.config.batchSize,

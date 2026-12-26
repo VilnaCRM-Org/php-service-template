@@ -33,7 +33,7 @@ teardown() {
 }
 
 migration() {
-  printf '<?php\nfinal class V {\npublic function up(Schema $s): void\n{\n%s\n}\npublic function down(Schema $s): void\n{\n$this->addSql("DROP TABLE a");\n}\n}\n' \
+  printf "<?php\nfinal class V {\npublic function up(Schema \$s): void\n{\n%s\n}\npublic function down(Schema \$s): void\n{\n\$this->addSql(\"DROP TABLE a\");\n}\n}\n" \
     "$1" > "$PROJECT_ROOT/migrations/VersionTest.php"
 }
 
@@ -65,9 +65,9 @@ migration() {
 }
 
 @test "a migration that only adds passes, whatever its down() does" {
-  migration '$this->addSql("ALTER TABLE a ADD b INT DEFAULT 0 NOT NULL");
-$this->addSql("ALTER TABLE a ALTER b DROP NOT NULL");
-$this->addSql("CREATE TABLE c (d INT NOT NULL)");'
+  migration "\$this->addSql(\"ALTER TABLE a ADD b INT DEFAULT 0 NOT NULL\");
+\$this->addSql(\"ALTER TABLE a ALTER b DROP NOT NULL\");
+\$this->addSql(\"CREATE TABLE c (d INT NOT NULL)\");"
   run "$checks/check-migrations.sh"
   assert_success
 }
@@ -85,9 +85,9 @@ $this->addSql("CREATE TABLE c (d INT NOT NULL)");'
 }
 
 @test "a helper of up() counts, wherever it stands" {
-  helper='private function helper(): void\n{\n$this->addSql("DROP TABLE a");\n}\n'
-  for place in 's/public function up/HELPER&/' 's/^}$/&/; $s/^}$/HELPER}/'; do
-    migration '$this->helper();'
+  helper="private function helper(): void\n{\n\$this->addSql(\"DROP TABLE a\");\n}\n"
+  for place in 's/public function up/HELPER&/' "s/^}\$/&/; \$s/^}\$/HELPER}/"; do
+    migration "\$this->helper();"
     sed -i "${place//HELPER/$(printf '%s' "$helper" | sed 's/[&/]/\\&/g')}" "$PROJECT_ROOT/migrations/VersionTest.php"
     grep -q 'function helper' "$PROJECT_ROOT/migrations/VersionTest.php"
     run "$checks/check-migrations.sh"
@@ -97,8 +97,8 @@ $this->addSql("CREATE TABLE c (d INT NOT NULL)");'
 }
 
 @test "a contract migration passes alone and fails together with a change of the code" {
-  migration '// Contract phase: 1.2.0
-$this->addSql("ALTER TABLE a DROP COLUMN b");'
+  migration "// Contract phase: 1.2.0
+\$this->addSql(\"ALTER TABLE a DROP COLUMN b\");"
   run "$checks/check-migrations.sh" HEAD
   assert_success
 

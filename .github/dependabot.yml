@@ -15,6 +15,21 @@ updates:
       prefix-development: 'chore'
       include: 'scope'
 
+  # The project that check-package-install.sh installs the package into.
+  - package-ecosystem: 'composer'
+    directory: '/scripts/ci/package-consumer'
+    schedule:
+      interval: 'monthly'
+    reviewers:
+      - 'Kravalg'
+    groups:
+      all-deps:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+
   - package-ecosystem: 'npm'
     directory: '/tests/Load'
     schedule:
