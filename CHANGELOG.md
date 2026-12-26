@@ -1,3 +1,12 @@
+## [1.12.1](https://github.com/VilnaCRM-Org/php-service-template/compare/v1.12.0...v1.12.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **#205:** repair the template sync and make pull request checks faster ([#219](https://github.com/VilnaCRM-Org/php-service-template/issues/219)) ([204f062](https://github.com/VilnaCRM-Org/php-service-template/commit/204f06279efdf645e158ed16dcd97dd4bc8555bf)), closes [#205](https://github.com/VilnaCRM-Org/php-service-template/issues/205)
+
+
+
 # [1.12.0](https://github.com/VilnaCRM-Org/php-service-template/compare/v1.11.0...v1.12.0) (2026-12-26)
 
 
@@ -31,15 +40,6 @@
 ### Features
 
 * **deps:** bump brace-expansion from 1.1.11 to 1.1.12 in /tests/Load in the npm_and_yarn group ([#143](https://github.com/VilnaCRM-Org/php-service-template/issues/143)) ([39338b8](https://github.com/VilnaCRM-Org/php-service-template/commit/39338b889b5a638eecb0df7dac6abf42e8b2cfd2))
-
-
-
-## [1.8.1](https://github.com/VilnaCRM-Org/php-service-template/compare/v1.8.0...v1.8.1) (2025-07-07)
-
-
-### Bug Fixes
-
-* **#146:** Update dependabot.yml ([#146](https://github.com/VilnaCRM-Org/php-service-template/issues/146)) ([4eaf3e7](https://github.com/VilnaCRM-Org/php-service-template/commit/4eaf3e7a4d56758db04368703095660733893ab9))
 
 
 
