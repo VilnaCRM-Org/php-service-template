@@ -135,7 +135,9 @@ the schema only grew, the older code still works.
 `publish.yml` runs on `main` when the repository variable `SERVICE_PUBLISH_ENABLED` is `true`:
 
 1. `quality`: the make target that `deploy/verify.yaml` names. It starts the stack itself,
-2. `publish`: the org workflow builds both architectures, signs and pushes by digest,
+2. `publish`: the org workflow builds both architectures, pushes by digest, scans both with Trivy and signs. On
+   a critical vulnerability it signs nothing. It accepts a reviewed exception in `.trivyignore.yaml` for at most
+   90 days, but `make scan-image` in the checks of a pull request knows no exceptions and stays red,
 3. `smoke`: the signature is verified and `check-image.sh` runs on the published bytes of each
    architecture.
 

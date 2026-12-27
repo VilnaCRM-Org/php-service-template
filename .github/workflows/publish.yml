@@ -53,7 +53,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@39155cc08fe2907624a978597ceff3ed65ebf4a8 # v0.53.0
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@036cfaf8e260906fcd76efee54c4fb06645e1bb3 # v0.83.0
     with:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
@@ -94,7 +94,7 @@ jobs:
       # Same pin as the org workflow (platform/versions.yaml, tools.cosign).
       COSIGN_VERSION: 3.1.6
       # The keyless certificate names the reusable workflow at the SHA pinned above.
-      SIGNER_REF: 39155cc08fe2907624a978597ceff3ed65ebf4a8
+      SIGNER_REF: 036cfaf8e260906fcd76efee54c4fb06645e1bb3
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
