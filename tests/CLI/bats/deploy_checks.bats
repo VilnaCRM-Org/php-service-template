@@ -230,6 +230,8 @@ migration() {
 }
 
 @test "the prod-safe suite sends only GET" {
+  command -v python3 > /dev/null || fail 'this test needs python3 on this machine'
+
   python3 -u - > "$PROJECT_ROOT/requests" 3>&- << 'PYTHON' &
 from http.server import BaseHTTPRequestHandler, HTTPServer
 

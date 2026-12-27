@@ -100,6 +100,8 @@ load 'bats-assert/load'
 }
 
 @test "make new-logs command executes" {
+  command -v curl > /dev/null || fail 'this test needs curl on this machine'
+
   run bash -c "(sleep 1; curl -fsS http://localhost:${APP_HTTP_TEST_PORT:-8081}/ping >/dev/null) & timeout 5 make new-logs"
   assert_failure 124
   assert_output --partial '"msg":"handled request"'

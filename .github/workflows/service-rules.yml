@@ -1,0 +1,20 @@
+# Refuses the SDK of AWS in the dependency files, and a template sync that would change
+# `values-*.yaml`, `release.yaml` or `sealed/` of a service (docs/deployment.md, "Chart"). It runs nothing
+# of the pull request. It is not a required check.
+name: service-rules
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    permissions:
+      contents: read
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-rules.yml@036cfaf8e260906fcd76efee54c4fb06645e1bb3 # v0.83.0

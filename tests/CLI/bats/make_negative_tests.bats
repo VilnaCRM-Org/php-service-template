@@ -3,7 +3,14 @@
 load 'bats-support/load'
 load 'bats-assert/load'
 
+# Some tests move a file and need docker to go on, so look for it first.
+setup() {
+  command -v docker > /dev/null || fail 'these tests need docker on this machine'
+}
+
 @test "make check-security should report vulnerabilities if present" {
+  command -v jq > /dev/null || fail 'this test needs jq on this machine'
+
   cp composer.lock composer.lock.bak
 
   original_content=$(cat composer.lock)
@@ -66,9 +73,9 @@ load 'bats-assert/load'
 
 @test "make e2e-tests should fail when scenarios fail" {
   mv tests/Behat/DemoContext.php tests/
-    run make behat
-    mv tests/DemoContext.php tests/Behat/
-    assert_failure
+  run make behat
+  mv tests/DemoContext.php tests/Behat/
+  assert_failure
 }
 
 @test "make phpinsights should fail when code quality is low" {
