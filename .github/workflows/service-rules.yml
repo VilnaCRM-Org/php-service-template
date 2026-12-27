@@ -1,6 +1,6 @@
-# Refuses the SDK of AWS in the dependency files, and a template sync that would change the values, the
-# release or the sealed Secrets of a service (docs/deployment.md, "Chart"). It runs nothing of the pull
-# request. It is not a required check.
+# Refuses the SDK of AWS in the dependency files, and a template sync that would change
+# `values-*.yaml`, `release.yaml` or `sealed/` of a service (docs/deployment.md, "Chart"). It runs nothing
+# of the pull request. It is not a required check.
 name: service-rules
 
 on:

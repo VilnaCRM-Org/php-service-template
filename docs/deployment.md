@@ -10,13 +10,13 @@ it from git; nothing here talks to a cluster. The working model is the website; 
 `infrastructure/docker/Dockerfile` builds the production image for amd64 and arm64: FrankenPHP with
 the compiled application and no Composer, compiler, test or `.env` file.
 
-| Port | Path | Answer |
-| --- | --- | --- |
-| 8080 | `/ping` | Startup and liveness: the server answers itself, without PHP |
+| Port | Path                            | Answer                                                       |
+| ---- | ------------------------------- | ------------------------------------------------------------ |
+| 8080 | `/ping`                         | Startup and liveness: the server answers itself, without PHP |
 | 8080 | `/api/health`, `/healthz/ready` | Readiness: 204 when the database, the cache and Kafka answer |
-| 8080 | everything else | The application |
-| 8080 | `/version.json` | The commit of the image, which a promotion waits for |
-| 9090 | `/metrics` | Prometheus metrics of the server; port 8080 has none |
+| 8080 | everything else                 | The application                                              |
+| 8080 | `/version.json`                 | The commit of the image, which a promotion waits for         |
+| 9090 | `/metrics`                      | Prometheus metrics of the server; port 8080 has none         |
 
 It runs as user 10001 with a read-only root; only `/tmp` is writable. Logs are JSON lines: those of
 the server on stdout, those of the application on stderr. An application line has `service`, `env`,
@@ -31,17 +31,17 @@ path of a request as it is and none of its query, so put no address of a person 
 
 ### Settings
 
-| Variable | Meaning |
-| --- | --- |
-| `APP_SECRET` | Secret of Symfony |
-| `DB_URL`, `DB_VERSION` | PostgreSQL address with the password, and its major version |
-| `CACHE_DSN` | Valkey address with the login; empty: each pod caches in `/tmp`. See [Cache](#cache) |
-| `CACHE_CA_FILE` | The authority of Valkey; empty: those of the system |
-| `CACHE_PREFIX` | Each key in Valkey begins with it and a colon. The services share one Valkey, and the user of each may use only its own prefix. Letters, digits and `_`: the platform refuses a hyphen |
-| `SERVICE_NAME`, `SERVICE_ENV` | `service` and `env` of a log line; `SERVICE_ENV` is `test` or `prod` |
-| `LOG_LEVEL` | Default `notice`. `info` adds a line for each request, which the server logs already |
-| `MESSENGER_TRANSPORT_DSN` | `kafka://default` |
-| `KAFKA_*`, `OUTBOX_*`, `CONSUMER_*`, `WORKER_*` | [Kafka](kafka.md#settings) |
+| Variable                                        | Meaning                                                                                                                                                                                |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_SECRET`                                    | Secret of Symfony                                                                                                                                                                      |
+| `DB_URL`, `DB_VERSION`                          | PostgreSQL address with the password, and its major version                                                                                                                            |
+| `CACHE_DSN`                                     | Valkey address with the login; empty: each pod caches in `/tmp`. See [Cache](#cache)                                                                                                   |
+| `CACHE_CA_FILE`                                 | The authority of Valkey; empty: those of the system                                                                                                                                    |
+| `CACHE_PREFIX`                                  | Each key in Valkey begins with it and a colon. The services share one Valkey, and the user of each may use only its own prefix. Letters, digits and `_`: the platform refuses a hyphen |
+| `SERVICE_NAME`, `SERVICE_ENV`                   | `service` and `env` of a log line; `SERVICE_ENV` is `test` or `prod`                                                                                                                   |
+| `LOG_LEVEL`                                     | Default `notice`. `info` adds a line for each request, which the server logs already                                                                                                   |
+| `MESSENGER_TRANSPORT_DSN`                       | `kafka://default`                                                                                                                                                                      |
+| `KAFKA_*`, `OUTBOX_*`, `CONSUMER_*`, `WORKER_*` | [Kafka](kafka.md#settings)                                                                                                                                                             |
 
 ## Chart
 
@@ -49,13 +49,13 @@ path of a request as it is and none of its query, so put no address of a person 
 analysis, the Services, the route, the monitors and the ConfigMap. This chart adds only what the
 library cannot do yet:
 
-| Template | Adds | Goes away when |
-| --- | --- | --- |
-| `_helpers.tpl` | Credentials from Secrets and the CAs of Kafka and Valkey on the web pods | S7.6 |
-| `workers.yaml`, `worker-metrics.yaml` | The outbox relay and the consumer, with their metrics | S7.5 |
-| `migrate.yaml` | The migration Job | S7.5 |
-| `purge.yaml` | The daily purge of the outbox and of processed marks | S7.5 |
-| `sealed.yaml` | The Secrets in `sealed/<env>/` | The library renders them |
+| Template                              | Adds                                                                     | Goes away when           |
+| ------------------------------------- | ------------------------------------------------------------------------ | ------------------------ |
+| `_helpers.tpl`                        | Credentials from Secrets and the CAs of Kafka and Valkey on the web pods | S7.6                     |
+| `workers.yaml`, `worker-metrics.yaml` | The outbox relay and the consumer, with their metrics                    | S7.5                     |
+| `migrate.yaml`                        | The migration Job                                                        | S7.5                     |
+| `purge.yaml`                          | The daily purge of the outbox and of processed marks                     | S7.5                     |
+| `sealed.yaml`                         | The Secrets in `sealed/<env>/`                                           | The library renders them |
 
 `scripts/ci/check-chart-thin.sh` refuses any other template or kind. `make test-chart` runs the chart
 tests, renders every environment and applies the admission rules of the platform; `CHART_ADMISSION_CHECKER`
@@ -68,18 +68,19 @@ run on a pull request that leaves the chart alone, and GitHub would wait for it 
 fork gets the difference only in the summary of the run.
 
 `service-rules.yml` runs on every pull request. It refuses the SDK of AWS in the dependency files. On a template
-sync it also refuses a change of the values, the release or the sealed Secrets of the service, and a
-`.templatesyncignore` without the lines that protect them. It needs no setting either and is not a required check.
+sync it also refuses a change of `values-*.yaml`, `release.yaml` or `sealed/`, and a `.templatesyncignore` without
+the lines that protect them. It does not look at `values.yaml`, which only `.templatesyncignore` protects. It needs
+no setting either and is not a required check.
 
 What the chart expects in its namespace. It holds no value of any of them:
 
-| Name | Keys | Made by |
-| --- | --- | --- |
-| Secret `php-service-template-app` | `app-secret` | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/` |
-| Secret `pg-role-template` | `username`, `password` | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, proposed in 905) |
-| Secret `kafka-user-php-service-template` | One for each Kafka user of the service, named like the user: `php-service-template` | The library chart, from `kafka.sealedUsers.service` (proposed in 902). Until then a maintainer, as a SealedSecret like the first one |
-| ConfigMap `kafka-ca` | `ca.crt` | The platform, for each service with the egress class `kafka` (`authorities.kafka` in `platform/tenancy/values.yaml`, proposed in 902) |
-| ConfigMap `valkey-ca`, only with `cache.secret` | `ca.crt` | The same with the class `valkey` and `authorities.valkey` |
+| Name                                            | Keys                                                                                | Made by                                                                                                                               |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Secret `php-service-template-app`               | `app-secret`                                                                        | A maintainer, as a SealedSecret in `deploy/chart/sealed/<env>/`                                                                       |
+| Secret `pg-role-template`                       | `username`, `password`                                                              | The platform: the owner seals the password of the login once more for this namespace (`databases.<login>.copy`, proposed in 905)      |
+| Secret `kafka-user-php-service-template`        | One for each Kafka user of the service, named like the user: `php-service-template` | The library chart, from `kafka.sealedUsers.service` (proposed in 902). Until then a maintainer, as a SealedSecret like the first one  |
+| ConfigMap `kafka-ca`                            | `ca.crt`                                                                            | The platform, for each service with the egress class `kafka` (`authorities.kafka` in `platform/tenancy/values.yaml`, proposed in 902) |
+| ConfigMap `valkey-ca`, only with `cache.secret` | `ca.crt`                                                                            | The same with the class `valkey` and `authorities.valkey`                                                                             |
 
 The database password must have only letters and digits, because Kubernetes puts it into a URL.
 
@@ -102,9 +103,9 @@ Each pod caches in its own `/tmp` until `cache.secret` names a Secret with the a
 `valkey` to `vilna-service.egress.classes` with it; the chart refuses one without the other. The address,
 as 902 describes the store (`docs/valkey.md` there):
 
-| Environment | `CACHE_DSN` |
-| --- | --- |
-| test | `rediss://<user>:<password>@valkey-0.valkey-test.svc.cluster.local:6379` |
+| Environment            | `CACHE_DSN`                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| test                   | `rediss://<user>:<password>@valkey-0.valkey-test.svc.cluster.local:6379`                                                    |
 | prod, through Sentinel | `rediss://<user>:<password>@valkey-sentinel.valkey.svc.cluster.local:26379?sentinel=valkey&auth[]=<user>&auth[]=<password>` |
 
 The store never evicts a key and refuses writes when it is full, so a pool without a lifetime of its own
@@ -154,13 +155,13 @@ merged.
 
 ### Answered
 
-| Question | Answer | Where |
-| --- | --- | --- |
-| Which kinds may the project render? | A service with `ingress.from: api-gateway` may render the kinds of this chart; the project of a service behind the edge keeps its short list. One object is still refused, the CronJob: see question 2 | `scripts/platform_tenancy.py`, on `main` |
-| May a service with Secrets have a route at the edge? | Not under ADR-52. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute`. Only a new decision of the owner changes that | ADR-52, accepted |
-| Who runs its Rollout? | A controller of its own, `argo-rollouts-<service>` | Merged for the CRM in [911](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/911), prepared for four backends in 910 |
-| How do Secrets arrive? | As SealedSecrets: those of the service in its chart, the password of the database through `databases.<login>.copy` | Proposed in 910, [905](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/905), [902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) |
-| Is the quota `small` enough? | Yes, behind the gateway: see [Quota](#quota) | |
+| Question                                             | Answer                                                                                                                                                                                                 | Where                                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which kinds may the project render?                  | A service with `ingress.from: api-gateway` may render the kinds of this chart; the project of a service behind the edge keeps its short list. One object is still refused, the CronJob: see question 2 | `scripts/platform_tenancy.py`, on `main`                                                                                                                            |
+| May a service with Secrets have a route at the edge? | Not under ADR-52. A PHP backend has Secrets, so it stands behind the API gateway and has no `HTTPRoute`. Only a new decision of the owner changes that                                                 | ADR-52, accepted                                                                                                                                                    |
+| Who runs its Rollout?                                | A controller of its own, `argo-rollouts-<service>`                                                                                                                                                     | Merged for the CRM in [911](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/911), prepared for four backends in 910                                   |
+| How do Secrets arrive?                               | As SealedSecrets: those of the service in its chart, the password of the database through `databases.<login>.copy`                                                                                     | Proposed in 910, [905](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/905), [902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) |
+| Is the quota `small` enough?                         | Yes, behind the gateway: see [Quota](#quota)                                                                                                                                                           |                                                                                                                                                                     |
 
 ### Open for the owner
 
@@ -169,20 +170,20 @@ merged.
    canary gets its share of the pods, and nobody measures it. This chart still has the route and the
    measured canary, because a test of it refuses a canary that nobody measures. So it passes its checks,
    but it runs in neither kind of namespace: behind the edge the project refuses its kinds and Secrets, and
-   for a service behind the gateway the edge does not attach the route. *Recommended:* the library chart learns to judge the pods of the new revision by
+   for a service behind the gateway the edge does not attach the route. _Recommended:_ the library chart learns to judge the pods of the new revision by
    their own metrics (errors, latency, restarts), as notification-service and user-service each build it for
    themselves now. This chart then drops the route and keeps a measured canary.
 2. **How does the purge run?** The admission policy `vilna-tenancy-load-cronjobs` refuses every CronJob of a
    service except the synthetic load in test, so the platform refuses `purge.yaml`. The offline checker
-   behind `make test-chart` does not know this policy. *Recommended:* the relay purges once a day by itself,
+   behind `make test-chart` does not know this policy. _Recommended:_ the relay purges once a day by itself,
    and the CronJob goes away. That needs no new right on the platform and no extra pod.
 3. **Where do the certificates of Kafka come from?** The owner decides it in 902, "Turn it on", step 1.
-   Without it there is no `kafka-ca`, and neither a web pod nor a worker starts. *Recommended,* as in 902: a private authority of
+   Without it there is no `kafka-ca`, and neither a web pod nor a worker starts. _Recommended,_ as in 902: a private authority of
    cert-manager.
 4. **Where does the API gateway keep its Secrets?** No request reaches a service behind the gateway before
-   the gateway runs, and it waits for this decision in 910. *Recommended,* as there: a namespace only for
+   the gateway runs, and it waits for this decision in 910. _Recommended,_ as there: a namespace only for
    the Secrets.
-5. **Does the template itself run on the platform?** It is not among the services of 910. *Recommended:* no.
+5. **Does the template itself run on the platform?** It is not among the services of 910. _Recommended:_ no.
    core-service is the first to use the chart, and `SERVICE_PUBLISH_ENABLED` stays off here. CI builds and
    checks the image for both architectures without it.
 
@@ -230,6 +231,7 @@ merged.
    and for the service. A second Application
    of Argo CD, `<service>-kafka`, creates the topics; without it a service with `kafka: true` cannot be deployed
    (902, `docs/kafka.md`, "Turn it on"). For `kafka-ca` follow 902; `docs/backend-launch.md` in 910 still names the replicator.
+
 5. **Library chart.** This chart uses 0.8.0, the newest release. 905 makes 0.8.1 and 910 makes 0.10.0, but 902 and
    [926](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/926) both make 0.9.0 with other contents:
    one of them needs a new number, and so do the rules that both add under the same names.
@@ -260,12 +262,12 @@ merged.
 behind the gateway needs no synthetic load, and a new worker pod starts only after the old one ended. So
 the largest sum, during a canary, just fits:
 
-| Test | Request | Limit | Containers of 256 Mi ephemeral storage |
-| --- | --- | --- | --- |
-| The stable web pod | 128 Mi | 256 Mi | 1 |
-| Two workers, each with its sidecar | 256 Mi | 512 Mi | 4 |
-| The canary | 128 Mi | 256 Mi | 1 |
-| **Sum** | **512 Mi** | **1024 Mi** | **6 of 8** |
+| Test                               | Request    | Limit       | Containers of 256 Mi ephemeral storage |
+| ---------------------------------- | ---------- | ----------- | -------------------------------------- |
+| The stable web pod                 | 128 Mi     | 256 Mi      | 1                                      |
+| Two workers, each with its sidecar | 256 Mi     | 512 Mi      | 4                                      |
+| The canary                         | 128 Mi     | 256 Mi      | 1                                      |
+| **Sum**                            | **512 Mi** | **1024 Mi** | **6 of 8**                             |
 
 The migration (96 Mi and 192 Mi) runs before the canary starts. While a worker pod
 is replaced its old pod counts until it ended. A service that needs more memory needs a larger size first.
@@ -301,13 +303,13 @@ here asks `/healthz/ready`, which answers without a body, so a service sets it w
 
 ## Other files in `deploy/`
 
-| File | For |
-| --- | --- |
-| `kafka/topics.yaml` | The topics that this service owns ([Kafka](kafka.md#topics)) |
-| `kafka/access.yaml` | Its user in Kafka and the rights of it |
-| `routes/<service>.json` | The routes of the service in the API gateway |
-| `flags/<env>.yaml` | Feature flags of GO Feature Flag |
-| `Tiltfile` | The local cluster |
+| File                    | For                                                          |
+| ----------------------- | ------------------------------------------------------------ |
+| `kafka/topics.yaml`     | The topics that this service owns ([Kafka](kafka.md#topics)) |
+| `kafka/access.yaml`     | Its user in Kafka and the rights of it                       |
+| `routes/<service>.json` | The routes of the service in the API gateway                 |
+| `flags/<env>.yaml`      | Feature flags of GO Feature Flag                             |
+| `Tiltfile`              | The local cluster                                            |
 
 ## Start a service from the template
 
