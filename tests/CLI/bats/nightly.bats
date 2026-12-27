@@ -5,6 +5,7 @@ load 'bats-assert/load'
 
 # Runs the jq filter of the script on the prepared answer, and notes every other call.
 setup() {
+  command -v jq > /dev/null || fail 'this test needs jq on this machine'
   export GITHUB_REPOSITORY=acme/app GITHUB_REF_NAME=main GITHUB_SHA=abc GITHUB_RUN_ID=7
   export GITHUB_SERVER_URL=https://github.com GITHUB_EVENT_NAME=schedule
   export ANSWER="$BATS_TEST_TMPDIR/answer" CALLS="$BATS_TEST_TMPDIR/calls" PATH="$BATS_TEST_TMPDIR:$PATH"

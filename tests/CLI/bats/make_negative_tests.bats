@@ -4,6 +4,8 @@ load 'bats-support/load'
 load 'bats-assert/load'
 
 @test "make check-security should report vulnerabilities if present" {
+  command -v jq > /dev/null || fail 'this test needs jq on this machine'
+
   cp composer.lock composer.lock.bak
 
   original_content=$(cat composer.lock)

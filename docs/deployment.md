@@ -62,6 +62,15 @@ tests, renders every environment and applies the admission rules of the platform
 names `scripts/platform_chart_admission.py` in a checkout of bootstrap-infrastructure.
 `make check-generated-service` does the same for a service that it makes from this template.
 
+When a pull request changes the chart, `service-diff.yml` writes the difference of the rendered manifests for
+test and prod into one comment. It needs no setting and no secret. It must not be a required check: it does not
+run on a pull request that leaves the chart alone, and GitHub would wait for it forever. A pull request from a
+fork gets the difference only in the summary of the run.
+
+`service-rules.yml` runs on every pull request. It refuses the SDK of AWS in the dependency files. On a template
+sync it also refuses a change of the values, the release or the sealed Secrets of the service, and a
+`.templatesyncignore` without the lines that protect them. It needs no setting either and is not a required check.
+
 What the chart expects in its namespace. It holds no value of any of them:
 
 | Name | Keys | Made by |
