@@ -5,9 +5,9 @@
   "license": "CC0-1.0",
   "require": {
     "php": ">=8.2",
-    "doctrine/doctrine-bundle": "^2.13",
+    "doctrine/doctrine-bundle": "^3.4",
     "symfony/framework-bundle": "^7.2",
-    "symfony/runtime": "^7.2",
+    "symfony/runtime": "^8.2",
     "symfony/yaml": "^7.2"
   },
   "autoload": {
